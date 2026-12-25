@@ -1,5 +1,6 @@
 /* Camera defence mode: the opponent throws one punch at a time, the front camera checks the defence.
-   Pose tracking: MediaPipe Pose Landmarker (lite), loaded on first use. The picture never leaves the phone. */
+   Pose tracking: MediaPipe Pose Landmarker (lite), loaded on first use. The picture never leaves the phone.
+   No speech here: on iOS speechSynthesis freezes the camera picture (seen on 25 Dec 2026), so this mode only beeps. */
 import {FG} from './fig3d.js';
 
 const CFG=Object.assign({loader:new URL('./mp-wasm.js',import.meta.url).href,
@@ -17,6 +18,7 @@ const OKBY={'1':['slip','duck','back','blkR','blkL'],'2':['slip','duck','back','
 const DNAME={slip:['Slip','Slip'],duck:['Eğildin','Duck'],back:['Geri çıktın','Stepped back'],blkR:['Sağ blok','Right block'],blkL:['Sol blok','Left block']};
 const HINT={'1':['Slip ya da blok','Slip or block'],'2':['Slip ya da blok','Slip or block'],'3':['Sağ eldiven şakağa ya da eğil','Right glove to the temple, or duck'],'4':['Sol eldiven şakağa ya da eğil','Left glove to the temple, or duck']};
 const KEYS=['slip','duck','back','blkL','blkR'];
+const VER='9.4';
 const FOCUS=['Her savunmadan sonra gardına dön.','Back to your guard after every defence.'];
 
 let PL=null;
@@ -63,7 +65,7 @@ const CSS=`#cam{position:fixed;inset:0;z-index:60;background:#0b0d10;color:#fff;
 #cam.setup .pip{right:0;bottom:0;left:0;top:0;width:auto;height:auto;border:0;border-radius:0}
 #cam.setup .ofig,#cam.setup .fb,#cam.setup .kcue,#cam.setup .tm,#cam.setup #cps{visibility:hidden}
 #cam .setmsg{position:absolute;left:18px;right:18px;bottom:26px;z-index:2;display:none;text-shadow:0 2px 10px #000,0 0 3px #000}
-#cam.setup .setmsg{display:block}#cam .setmsg b{display:block;font-size:34px;line-height:1.1;font-weight:800}#cam .setmsg span{display:block;margin-top:8px;font-size:16px;color:#f0f1f3}
+#cam.setup .setmsg{display:block}#cam .setmsg button{display:none;margin-top:14px;border:0;border-radius:14px;padding:14px 20px;font-size:17px;font-weight:800;background:#f5c518;color:#121417;font-family:inherit;text-shadow:none}#cam .setmsg b{display:block;font-size:34px;line-height:1.1;font-weight:800}#cam .setmsg span{display:block;margin-top:8px;font-size:16px;color:#f0f1f3}
 #cam .res{position:absolute;inset:0;background:#0b0d10;padding:18px;overflow:auto;display:none;z-index:4}#cam.done .res{display:block}#cam.done .ktop{visibility:hidden}
 #cam .res h2{font-size:64px;margin:8px 0 0}
 #cam .res .weak{background:#1a1e24;border-radius:14px;padding:12px 14px;margin:14px 0;font-size:16px;line-height:1.35}
@@ -77,16 +79,16 @@ export function camSheet(env){const {S,X,sheet,closeSheet}=env;const L=(a,b)=>X(
   '<div class="card" style="margin-bottom:12px"><b>'+L('Odak','Focus')+':</b> '+X(FOCUS)+(last&&last.weak?'<div class="mut sm" style="margin-top:6px">'+L('Geçen sefer zorlandığın','Last time you struggled with')+': '+X(NAME[last.weak])+L(' — bu tur daha sık gelir.',' — it comes more often this round.')+'</div>':'')+'</div>'+
   '<div class="seg" id="ctp" style="margin:6px 0 14px">'+[['calm',L('Sakin','Calm')],['normal','Normal'],['fast',L('Hızlı','Fast')]].map(o=>'<button data-v="'+o[0]+'" class="'+(o[0]===cur.tempo?'on':'')+'">'+o[1]+'</button>').join('')+'</div>'+
   '<button class="btn yel big" id="cgo">▶ '+L('Başla','Start')+' · 2:00</button>'+
-  '<div class="mut sm" style="margin-top:10px">'+L('Telefonu göğüs hizasında dik koy, ışık önünden gelsin. Görüntü telefondan çıkmaz. İlk açılışta model iner (internet gerekir).','Stand the phone upright at chest height with the light in front of you. The picture stays on the phone. The model downloads on first use (needs internet).')+'</div>',
+  '<div class="mut sm" style="margin-top:10px">'+L('Telefonu göğüs hizasında dik koy, ışık önünden gelsin. Görüntü telefondan çıkmaz. İlk açılışta model iner (internet gerekir).','Stand the phone upright at chest height with the light in front of you. The picture stays on the phone. The model downloads on first use (needs internet).')+' · v'+VER+'</div>',
   s=>{s.querySelectorAll('#ctp button').forEach(b=>b.onclick=()=>{cur.tempo=b.dataset.v;S.set('camTempo',cur.tempo);s.querySelectorAll('#ctp button').forEach(x=>x.classList.toggle('on',x===b))});
    s.querySelector('#cgo').onclick=()=>{closeSheet();runCam(env,{tempo:cur.tempo})}})}
 
-export async function runCam(env,opt){const {S,X,say,beep,unlockAudio,newFig,killFig}=env;const L=(a,b)=>X([a,b]);try{unlockAudio&&unlockAudio()}catch(e){}
+export async function runCam(env,opt){const {S,X,beep,newFig,killFig}=env;const L=(a,b)=>X([a,b]);try{beep&&beep(0)}catch(e){}
  if(!document.getElementById('camcss')){const st=document.createElement('style');st.id='camcss';st.textContent=CSS;document.head.appendChild(st)}
  const el=document.createElement('div');el.id='cam';el.className='setup';
  el.innerHTML='<div class="ktop"><div class="tm" id="ctm"></div><button class="ib" id="cps">❚❚</button><button class="ib" id="cx">✕</button></div>'+
   '<div class="stage"><div class="ofig" id="cfig"></div><div class="tel l" id="ctl"></div><div class="tel r" id="ctr"></div><div class="fb" id="cfb"></div><div class="kcue" id="ccue"></div><div class="flash" id="cfl"></div>'+
-  '<div class="pip"><video playsinline muted autoplay></video><canvas></canvas></div><div class="setmsg"><b id="csm"></b><span id="css2"></span></div><div class="dbg" id="cdbg"></div>'+
+  '<div class="pip"><video playsinline muted autoplay></video><canvas></canvas></div><div class="setmsg"><b id="csm"></b><span id="css2"></span><button id="crt"></button></div><div class="dbg" id="cdbg"></div>'+
   '<div class="res" id="cres"></div></div>';
  document.body.appendChild(el);const $=id=>el.querySelector('#'+id);const video=el.querySelector('video'),cv=el.querySelector('canvas'),cx=cv.getContext('2d');
  const T=TEMPO[opt.tempo]||TEMPO.calm;const dbg=/camdbg/.test(location.search)||!!window.__CAMDBG;
@@ -96,18 +98,31 @@ export async function runCam(env,opt){const {S,X,say,beep,unlockAudio,newFig,kil
  const cue=(txt,own)=>{$('ccue').textContent=txt;cueOwn=txt?own||'':''};
  const big=(txt,cls)=>{$('cfb').className='fb'+(cls?' '+cls:'');$('cfb').textContent=txt};
  const tel=s=>{$('ctl').classList.toggle('kon',s==='l');$('ctr').classList.toggle('kon',s==='r')};
- const close=()=>{st.alive=false;cancelAnimationFrame(raf);try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}try{killFig&&fig&&killFig(fig)}catch(e){}try{wl&&wl.release()}catch(e){}try{speechSynthesis.cancel()}catch(e){}el.remove();if(window.__cam===st)window.__cam=null};
+ const close=()=>{st.alive=false;cancelAnimationFrame(raf);try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}try{killFig&&fig&&killFig(fig)}catch(e){}try{wl&&wl.release()}catch(e){}el.remove();if(window.__cam===st)window.__cam=null};
  $('cx').onclick=()=>{if(st.ph==='run'&&st.n>0)finish();else close()};$('cps').onclick=()=>{if(st.ph!=='run')return;st.paused=!st.paused;$('cps').textContent=st.paused?'▶':'❚❚';if(fig)fig.paused=st.paused;const now=performance.now()/1000;
   if(st.paused)st.pt=now;else{const d=now-st.pt;st.next+=d;const c=st.cur;if(c){c.tc+=d;c.t0+=d;c.end+=d;if(c.vt)c.vt+=d}st.buf.length=0}cue(st.paused?L('Duraklatıldı','Paused'):'','pause')};
- setMsg(L('Bir saniye','One moment'),L('Kamera ve model açılıyor…','Opening the camera and the model…'));
- try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nocam');
-  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:480},height:{ideal:640}}});video.srcObject=stream;await video.play().catch(()=>{})}
- catch(e){st.ph='err';st.err='camera';st.perr=String(e&&e.name||e).slice(0,40);setMsg(L('Kamera açılamadı','The camera did not open'),L('Kamera iznini kontrol et. Ana ekrandaki uygulamada açılmıyorsa bu sayfayı Safari’de aç.','Check the camera permission. If it fails in the home-screen app, open this page in Safari.')+' ['+st.perr+']');return}
- if(!st.alive)return close();
- try{pose=await loadPose()}catch(e){st.ph='err';st.err='model';st.perr=String(e&&e.message||e).slice(0,90);setMsg(L('Model yüklenemedi','The model did not load'),L('İlk açılışta internet gerekir. Bağlantıyı kontrol edip tekrar dene.','The first run needs internet. Check the connection and try again.')+' ['+st.perr+']');try{stream.getTracks().forEach(t=>t.stop())}catch(_){}return}
- if(!st.alive)return close();
- try{wl=navigator.wakeLock&&await navigator.wakeLock.request('screen')}catch(e){}
- fig=newFig($('cfig'),{opp:true,view:'c',mirror:false});fig.speed=T.sp;st.ph='setup';st.hold=0;
+ const showRetry=on=>{$('crt').style.display=on?'block':'none'};$('crt').textContent=L('Tekrar dene','Try again');
+ const GUM={audio:false,video:{facingMode:'user',width:{ideal:480},height:{ideal:640}}};
+ /* (re)open the camera: the old stream is stopped first, so iOS starts a new capture instead of handing back a frozen one */
+ async function openCam(){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nocam');try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}stream=null;
+  const g=++gen;const s2=await navigator.mediaDevices.getUserMedia(GUM);if(!st.alive||g!==gen){s2.getTracks().forEach(t=>t.stop());throw new Error('stale')}stream=s2;video.srcObject=s2;lastV=-1;st.lf=performance.now()/1000;await video.play().catch(()=>{})}
+ const camState=()=>{const tr=stream&&stream.getVideoTracks()[0];return !tr?'no-track':tr.readyState==='ended'?'ended':tr.muted?'muted':video.paused?'paused':'no-frames'};
+ let busy=false,looping=false,gen=0;
+ /* a new picture has arrived? requestVideoFrameCallback says so exactly; until it has proved itself on this device the video clock is used */
+ let vfc=false,vfcN=0;const hasV=typeof video.requestVideoFrameCallback==='function';
+ const armV=()=>{if(hasV&&st.alive)video.requestVideoFrameCallback(()=>{vfc=true;vfcN++;armV()})};armV();
+ const trackDead=()=>{const tr=stream&&stream.getVideoTracks()[0];return !tr||tr.readyState==='ended'||tr.muted};
+ async function recover(){if(busy||!st.alive||st.ph==='done')return;busy=true;st.rec=(st.rec||0)+1;st.lr=performance.now()/1000;try{await openCam();st.cerr=''}catch(e){if(e&&e.message==='stale')return;st.cerr=String(e&&e.name||e).slice(0,40)}busy=false}
+ async function boot(){if(busy)return;busy=true;st.ph='load';st.err='';showRetry(false);setMsg(L('Bir saniye','One moment'),L('Kamera ve model açılıyor…','Opening the camera and the model…'));
+  const slow=setTimeout(()=>{if(st.alive&&st.ph==='load'&&!stream){setMsg(L('Kamera cevap vermiyor','The camera is not answering'),L('İzin penceresi çıktıysa “İzin ver”e bas. Çıkmadıysa uygulamayı tamamen kapatıp yeniden aç.','If a permission box is showing, tap Allow. If not, close the app completely and open it again.'));showRetry(true)}},8000);
+  try{await openCam()}catch(e){clearTimeout(slow);if(e&&e.message==='stale')return;busy=false;st.ph='err';st.err='camera';st.perr=String(e&&e.name||e).slice(0,40);setMsg(L('Kamera açılamadı','The camera did not open'),L('Kamera iznini kontrol et. Olmazsa uygulamayı tamamen kapatıp yeniden aç ya da bu sayfayı Safari’de aç.','Check the camera permission. If that fails, close the app completely and open it again, or open this page in Safari.')+' ['+st.perr+']');showRetry(true);return}
+  clearTimeout(slow);busy=false;if(!st.alive)return close();
+  try{pose=await loadPose()}catch(e){st.ph='err';st.err='model';st.perr=String(e&&e.message||e).slice(0,90);setMsg(L('Model yüklenemedi','The model did not load'),L('İlk açılışta internet gerekir. Bağlantıyı kontrol edip tekrar dene.','The first run needs internet. Check the connection and try again.')+' ['+st.perr+']');try{stream.getTracks().forEach(t=>t.stop())}catch(_){}stream=null;showRetry(true);return}
+  if(!st.alive)return close();
+  try{wl=wl||(navigator.wakeLock&&await navigator.wakeLock.request('screen'))}catch(e){}
+  if(!fig){fig=newFig($('cfig'),{opp:true,view:'c',mirror:false});fig.speed=T.sp}
+  st.ph='setup';st.hold=0;st.lf=performance.now()/1000;if(!looping){looping=true;loop()}}
+ $('crt').onclick=()=>{if(st.ph==='err'||st.ph==='load'){busy=false;boot()}else{busy=false;recover()}};
  const last=S.get('camLast',null);const types=['1','1','2','2','3','4'];if(last&&last.weak&&NAME[last.weak])types.push(last.weak,last.weak);
  const flash=c=>{const f=$('cfl');f.className='flash '+(c==='ok'?'kok':c);setTimeout(()=>{if(st.alive)f.className='flash'},c==='hit'?260:160)};
  const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
@@ -117,7 +132,7 @@ export async function runCam(env,opt){const {S,X,say,beep,unlockAudio,newFig,kil
  /* a punch: warning first (side glow, plus the name at calm tempo), then the animation, then the verdict */
  function startPunch(now){const B=baseline(st.buf.slice(-8));if(!B)return false;const k=types[Math.floor(Math.random()*types.length)];const hit=FG.hit(k)/T.sp;
   st.cur={k,B,tc:now,t0:now+T.tel,end:now+T.tel+hit+T.late,done:false,played:false,run:{}};st.events.push({k,t:now});tel(SIDE[k]);cue('');
-  if(T.name){big(X(NAME[k]));say&&say(NAME[k][1])}else big('');return true}
+  big(T.name?X(NAME[k]):'');return true}
  function settle(ok,how){const c=st.cur;c.done=true;c.vt=st.t;tel('');const s=st.stats[c.k]||(st.stats[c.k]={n:0,ok:0});s.n++;st.n++;
   if(ok){s.ok++;st.ok++;st.by[how]=(st.by[how]||0)+1;flash('ok');beep&&beep(1,1040);big('✓ '+X(DNAME[how]),'kok');cue('')}
   else{flash('hit');beep&&beep(1,180);big('✗ '+X(NAME[c.k]),'no');cue(X(HINT[c.k]),'hint')}
@@ -131,16 +146,24 @@ export async function runCam(env,opt){const {S,X,say,beep,unlockAudio,newFig,kil
    '<button class="y" id="cag">'+L('Tekrar','Again')+'</button><button class="g" id="cdn">'+L('Bitir','Done')+'</button>';
   $('cag').onclick=()=>{close();runCam(env,opt)};$('cdn').onclick=close}
  function loop(){if(!st.alive)return;raf=requestAnimationFrame(loop);const now=performance.now()/1000;const dt=Math.min(0.1,now-(st.t||now));st.t=now;st.fresh=false;
-  if(video.readyState>=2&&video.currentTime!==lastV&&now-lastP>0.045){lastV=video.currentTime;lastP=now;let lm=null;try{const r=pose.detectForVideo(video,performance.now());lm=r.landmarks&&r.landmarks[0]}catch(e){st.perr=String(e)}
+  if(video.readyState>=2&&(vfcN>3?vfc:video.currentTime!==lastV)&&!trackDead()&&now-lastP>0.045){vfc=false;lastV=video.currentTime;lastP=now;let lm=null;try{const r=pose.detectForVideo(video,performance.now());lm=r.landmarks&&r.landmarks[0]}catch(e){st.perr=String(e)}
    st.m=measure(lm,video.videoWidth||480,video.videoHeight||640);st.fresh=true;st.fr++;drawPip(lm);
    if(st.m&&!(st.cur&&!st.cur.done)){st.buf.push(st.m);if(st.buf.length>24)st.buf.shift()}}
+  /* camera watchdog: iOS can freeze or stop the picture (a call, Siri, speech, the camera button in the status bar) */
+  if(st.fresh){st.lf=now;if(st.stalled){st.stalled=false;st.rec=0;showRetry(false)}}
+  else if(!st.paused&&now-st.lf>0.8&&(st.ph==='setup'||st.ph==='count'||st.ph==='run')){const stall=now-st.lf;st.m=null;
+   if(!st.stalled){st.stalled=true;st.stalls=(st.stalls||0)+1;const c=st.cur;if(c&&!c.done){st.events.pop();st.cur=null}tel('');big('');cue('');drawPip(null);st.ph='setup';st.hold=0;st.ft=0;el.className='setup'}
+   if(video.paused&&now-(st.lp||0)>0.6){st.lp=now;video.play().catch(()=>{})}
+   if(stall>2.5&&now-(st.lr||0)>6&&(st.rec||0)<4)recover();
+   setMsg(L('Kamera görüntü vermiyor','No picture from the camera'),(stall>6?L('iPhone kamerayı durdurmuş olabilir. Uygulamayı tamamen kapatıp yeniden aç.','iOS may have stopped the camera. Close the app completely and open it again.'):L('Yeniden deniyorum…','Trying again…'))+' ['+camState()+(st.cerr?' '+st.cerr:'')+']');showRetry(stall>4);
+   $('ctm').textContent=fmt(st.left);return}
   const m=st.m;
   if(st.ph==='setup'){$('ctm').textContent=fmt(st.left);if(!st.fresh)return;const f=framing(m);
    if(f==='ok'){st.hold+=now-(st.ft||now);setMsg(L('Böyle kal.','Hold it.'),L('Gardını al, kıpırdama.','Guard up, stay still.'));if(st.hold>1.3){st.ph='count';st.cd=4;el.className='';beep&&beep(1,660)}}
    else{st.hold=0;const M={none:[L('Kadraja gir.','Step into the picture.'),L('Telefonu dik koy; başın ve omuzların görünsün.','Stand the phone upright; head and shoulders in view.')],near:[L('Geri adım at.','Step back.'),L('Sağa sola kaçacak yer kalsın.','Leave room to move to both sides.')],
      far:[L('Biraz yaklaş.','Come a bit closer.'),''],side:[L('Ortaya geç.','Move to the middle.'),''],high:[L('Küçük bir adım geri.','Small step back.'),L('Başının üstünde boşluk kalsın.','Leave some space above your head.')],low:[L('Telefonu biraz yükselt.','Raise the phone a little.'),L('Eğilince de görünmelisin.','You should stay in view when you duck.')]}[f];setMsg(M[0],M[1])}
    st.ft=now;return}
-  if(st.ph==='count'){st.cd-=dt;big(st.cd>0.05?String(Math.ceil(st.cd)):'');cue(st.cd>0.05?X(FOCUS):'','count');$('ctm').textContent=fmt(st.left);if(st.cd<=0){st.ph='run';st.next=now+1.2;st.buf.length=0;cue('');say&&say('Box')}return}
+  if(st.ph==='count'){st.cd-=dt;big(st.cd>0.05?String(Math.ceil(st.cd)):'');cue(st.cd>0.05?X(FOCUS):'','count');$('ctm').textContent=fmt(st.left);if(st.cd<=0){st.ph='run';st.next=now+1.2;st.buf.length=0;cue('');beep&&beep(2,880)}return}
   if(st.ph!=='run'||st.paused)return;
   st.left-=dt;$('ctm').textContent=fmt(st.left);const c=st.cur;
   if(c&&!c.played&&now>=c.t0){c.played=true;fig.speed=T.sp;fig.play(c.k)}
@@ -154,4 +177,4 @@ export async function runCam(env,opt){const {S,X,say,beep,unlockAudio,newFig,kil
     if(now>=st.next&&!close2){const cov=covering(m);if((still(st.buf)&&!cov)||now>st.next+2.2){if(cueOwn==='reset')cue('');startPunch(now)}else if(now>st.next+1.2&&(!cueOwn||cueOwn==='hint'))cue(cov?L('Gardına dön','Back to your guard'):L('Yerine dön','Reset'),'reset')}}
    else if(now>st.next+1.5&&(!cueOwn||cueOwn==='hint'))cue(L('Kadraja gir','Step into the picture'),'reset')}
   if(dbg&&st.d)$('cdbg').textContent='dx '+st.d.dx.toFixed(2)+'\ndy '+st.d.dy.toFixed(2)+'\nr  '+st.d.r.toFixed(2)+' e '+st.d.re.toFixed(2)+'\n'+KEYS.filter(k=>st.d[k]).join(' ')+'\nfps '+(st.fr/Math.max(1,now-(st.t0||(st.t0=now)))).toFixed(0)}
- loop()}
+ boot()}
