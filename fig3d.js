@@ -1,14 +1,24 @@
-/* 3D boxer v7: Mixamo mannequin driven by motion-capture clips (moves.bin) plus small procedural overlays.
+/* 3D boxer v8: a Mixamo character (boxer.glb) driven by motion-capture clips (moves.bin) plus small procedural overlays.
    Fighter frame: faces +Z, up +Y, fighter's left = +X. Orthodox stance. Scene units: metres (bones are in cm). */
 import * as THREE from 'three';
 import {GLTFLoader} from './GLTFLoader.js';
 import {clone as skClone} from './SkeletonUtils.js';
 
 let BASE=null,MOVES=null,ALL=null,D=null;
-const loadBase=()=>BASE||(BASE=new Promise((res,rej)=>new GLTFLoader().load('xbot.glb',g=>res(g.scene),undefined,rej)));
+const MODEL='boxer.glb',REFHIP=104.3; // moves were recorded on a skeleton whose hips rest at 104.3 cm
+const bn=n=>n.replace(/^mixamorig\d*:?/,'');
+/* Any Mixamo character works: re-express its skeleton with world-aligned bones in cm (T-pose kept), which is the frame the moves are stored in. */
+function normalizeRig(base){base.updateMatrixWorld(true);const bones=[];base.traverse(n=>{if(n.isBone)bones.push(n)});const hips=bones.find(b=>bn(b.name)==='Hips');
+ const wp=new Map();bones.forEach(b=>wp.set(b,b.getWorldPosition(new THREE.Vector3())));
+ // what each bone does to its vertices at rest (keeps any de-quantisation baked into the bind matrices)
+ const sk=new Map();base.traverse(n=>{if(n.isSkinnedMesh&&!sk.has(n.skeleton))sk.set(n.skeleton,n.skeleton.bones.map((b,i)=>b.matrixWorld.clone().multiply(n.skeleton.boneInverses[i])))});
+ const rig=new THREE.Group();rig.name='rig';rig.scale.setScalar(0.01);base.add(rig);const hp=wp.get(hips).clone();rig.add(hips);
+ for(const b of bones){b.quaternion.identity();b.scale.setScalar(1);if(b===hips)b.position.copy(hp).multiplyScalar(100);else b.position.copy(wp.get(b)).sub(wp.get(b.parent)).multiplyScalar(100)}
+ base.updateMatrixWorld(true);for(const [k,M] of sk)k.bones.forEach((b,i)=>k.boneInverses[i].copy(b.matrixWorld).invert().multiply(M[i]));return hips.position.y}
+const loadBase=()=>BASE||(BASE=new Promise((res,rej)=>new GLTFLoader().load(MODEL,g=>{try{g.scene.userData.hipY=normalizeRig(g.scene);res(g.scene)}catch(e){rej(e)}},undefined,rej)));
 const loadMoves=()=>MOVES||(MOVES=fetch('moves.bin').then(r=>{if(!r.ok)throw new Error('moves');return r.arrayBuffer()}).then(parseMoves));
-const loadAll=()=>ALL||(ALL=Promise.all([loadBase(),loadMoves()]).then(([base,mv])=>{mv.off={};base.traverse(n=>{if(n.isBone)mv.off[n.name.replace(/^mixamorig:?/,'')]=n.position.clone()});
- D=mv;D.ang0=0;D.ang0=stance(D.C[CFG.idle[0]],0).ang;return base}).catch(e=>{ALL=BASE=MOVES=null;throw e}));
+const loadAll=()=>ALL||(ALL=Promise.all([loadBase(),loadMoves()]).then(([base,mv])=>{mv.off={};base.traverse(n=>{if(n.isBone)mv.off[bn(n.name)]=n.position.clone()});
+ D=mv;D.k=base.userData.hipY/REFHIP;D.ang0=0;D.ang0=stance(D.C[CFG.idle[0]],0).ang;return base}).catch(e=>{ALL=BASE=MOVES=null;throw e}));
 function parseMoves(ab){const dv=new DataView(ab),jl=dv.getUint32(0,true);const J=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,jl)));
  const base=4+jl,B=J.bones.length,C={},bi={};J.bones.forEach((b,i)=>bi[b]=i);
  for(const c of J.clips){const o=base+c.off;C[c.id]={id:c.id,n:c.n,pos:new Float32Array(ab,o,c.n*3),q:new Int16Array(ab,o+c.n*12,c.n*B*4)}}
@@ -72,7 +82,7 @@ function ik(up,lo,end,T,pole){up.updateMatrixWorld(true);const S=wpos(up,V()),E0
 function sQ(c,f,bi,out){const B=D.B,i0=Math.max(0,Math.min(c.n-1,Math.floor(f))),i1=Math.min(c.n-1,i0+1),u=f-i0,a=(i0*B+bi)*4,b=(i1*B+bi)*4,q=c.q;
  let x=q[a]+(q[b]-q[a])*u,y=q[a+1]+(q[b+1]-q[a+1])*u,z=q[a+2]+(q[b+2]-q[a+2])*u,w=q[a+3]+(q[b+3]-q[a+3])*u;const l=Math.hypot(x,y,z,w)||1;return out.set(x/l,y/l,z/l,w/l)}
 function sP(c,f,out){const i0=Math.max(0,Math.min(c.n-1,Math.floor(f))),i1=Math.min(c.n-1,i0+1),u=f-i0,p=c.pos;
- return out.set(p[i0*3]+(p[i1*3]-p[i0*3])*u,p[i0*3+1]+(p[i1*3+1]-p[i0*3+1])*u,p[i0*3+2]+(p[i1*3+2]-p[i0*3+2])*u)}
+ return out.set(p[i0*3]+(p[i1*3]-p[i0*3])*u,p[i0*3+1]+(p[i1*3+1]-p[i0*3+1])*u,p[i0*3+2]+(p[i1*3+2]-p[i0*3+2])*u).multiplyScalar(D.k)}
 const _a=Q(),_b=Q(),_c=Q(),_p=V();
 function ankle(c,f,side,out){const bi=D.bi,o=D.off;sQ(c,f,bi.Hips,_a);sQ(c,f,bi[side+'UpLeg'],_b);sQ(c,f,bi[side+'Leg'],_c);
  out.copy(o[side+'Foot']).applyQuaternion(_c).add(o[side+'Leg']).applyQuaternion(_b).add(o[side+'UpLeg']).applyQuaternion(_a).add(sP(c,f,_p));return out}
@@ -125,10 +135,9 @@ export class Fig{
   this.setView(this.view);
   this._ro=new ResizeObserver(()=>this.resize());this._ro.observe(el);
   loadAll().then(base=>{if(!this.alive)return;
-   const m=skClone(base);this.model=m;this.b={};m.traverse(n=>{if(n.isBone){const k=n.name.replace(/^mixamorig:?/,'');this.b[k]=n;if(/Hand(Thumb|Index|Middle|Ring|Pinky)/.test(k))n.scale.setScalar(0.02)}});
+   const m=skClone(base);this.model=m;this.b={};m.traverse(n=>{if(n.isBone){const k=bn(n.name);this.b[k]=n;if(/Hand(Thumb|Index|Middle|Ring|Pinky)/.test(k))n.scale.setScalar(0.02)}});
    this.bl=D.bones.map(k=>this.b[k]);
-   const body=this.opp?0x6d7f99:0xc9a07c,joint=this.opp?0x2b3340:0x3a2c24;
-   m.traverse(n=>{if(n.isMesh){n.castShadow=true;n.frustumCulled=false;n.material=n.material.clone();n.material.color.setHex(/Joints/.test(n.name)?joint:body);n.material.roughness=0.6;n.material.metalness=0.0}});
+   m.traverse(n=>{if(n.isMesh){n.castShadow=true;n.frustumCulled=false;n.material=n.material.clone();if(this.opp)n.material.color.multiply(new THREE.Color(0.55,0.68,1.0))}});
    this.scene.add(m);
    const gc=this.opp?0x2f6fd6:0xd62f2f;this.gL=makeGlove(gc,'L');this.gR=makeGlove(gc,'R');this.scene.add(this.gL,this.gR);
    this.out=newPose();this.from=newPose();this.cur=newPose();this.fw=1;
