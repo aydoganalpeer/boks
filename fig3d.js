@@ -1,4 +1,4 @@
-/* 3D boxer v8: a Mixamo character (boxer.glb) driven by motion-capture clips (moves.bin) plus small procedural overlays.
+/* 3D boxer v9: a Mixamo character (boxer.glb) driven by motion-capture clips (moves.bin) plus small procedural overlays.
    Fighter frame: faces +Z, up +Y, fighter's left = +X. Orthodox stance. Scene units: metres (bones are in cm). */
 import * as THREE from 'three';
 import {GLTFLoader} from './GLTFLoader.js';
@@ -119,7 +119,7 @@ function floorTex(){const c=document.createElement('canvas');c.width=c.height=25
  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(40,40);t.anisotropy=4;t.colorSpace=THREE.SRGBColorSpace;return t}
 
 /* ---------- viewer ---------- */
-export const VIEWS={q:[-2.05,1.35,2.85],f:[0,1.25,3.6],s:[-3.6,1.25,0.3],o:[-0.75,1.4,3.6]};
+export const VIEWS={q:[-2.05,1.35,2.85],f:[0,1.25,3.6],s:[-3.6,1.25,0.3],o:[-0.75,1.4,3.6],c:[0.2,1.5,2.7]}; // c: close, face to face (camera mode)
 const QYPI=Q().setFromAxisAngle(YA,Math.PI);
 export class Fig{
  constructor(el,o={}){this.el=el;this.opp=!!o.opp;this.speed=1;this.view=o.view||'q';this.mirror=o.mirror!==false&&!this.opp;this.alive=true;this.ready=false;this.paused=false;
@@ -146,7 +146,7 @@ export class Fig{
  }
  setView(v){this.view=v;this.r.domElement.style.transform=(this.mirror&&v!=='s')?'scaleX(-1)':'';this.place();this.render()}
  place(){const c=VIEWS[this.view]||VIEWS.q,cs=Math.cos(this.cyaw),sn=Math.sin(this.cyaw),T=this.ct;
-  this.cam.position.set(T.x+c[0]*cs+c[2]*sn,c[1],T.z-c[0]*sn+c[2]*cs);const ly=this.view==='o'?1.05:0.92;this.cam.lookAt(T.x+0.1*sn,ly,T.z+0.1*cs);
+  this.cam.position.set(T.x+c[0]*cs+c[2]*sn,c[1],T.z-c[0]*sn+c[2]*cs);const ly=this.view==='c'?1.22:this.view==='o'?1.05:0.92;this.cam.lookAt(T.x+0.1*sn,ly,T.z+0.1*cs);
   if(this.dl){this.dl.position.set(T.x-1.6,4,T.z+3);this.dl.target.position.set(T.x,0,T.z);this.dl.target.updateMatrixWorld()}
   if(this.floor)this.floor.position.set(Math.round(T.x),0,Math.round(T.z))}
  resize(){const w=this.el.clientWidth,h=this.el.clientHeight;if(!w||!h)return;this.r.setSize(w,h,false);this.cam.aspect=w/h;this.cam.updateProjectionMatrix();this.render()}
@@ -198,6 +198,8 @@ export class Fig{
  stop(){this.alive=false;try{this._ro.disconnect()}catch(e){}try{this.r.dispose();this.r.forceContextLoss()}catch(e){}this.el.innerHTML=''}
 }
 const pd=p=>{const c=D&&D.C[p[0]];if(!c)return 0.4;const a=p[1]<0?c.n+p[1]:p[1],b=p[2]<0?c.n+p[2]:Math.min(p[2],c.n-1);return (b-a)/D.fps/(p[3]||1)};
-export const FG={M,dur:tok=>{const m=M[tok];if(!m)return 0.3;const a=(m.p||[]).reduce((s,p)=>s+pd(p),0),o=(m.ov||[]).reduce((s,k)=>s+k[1],0);return Math.max(0.2,(a||o)-(m.cut==null?(a?0.1:0):m.cut))},ready:()=>loadAll().then(()=>true)};
+export const FG={M,dur:tok=>{const m=M[tok];if(!m)return 0.3;const a=(m.p||[]).reduce((s,p)=>s+pd(p),0),o=(m.ov||[]).reduce((s,k)=>s+k[1],0);return Math.max(0.2,(a||o)-(m.cut==null?(a?0.1:0):m.cut))},ready:()=>loadAll().then(()=>true),
+ /* seconds from the start of a punch to full extension, at speed 1 */
+ hit:tok=>({'1':0.23,'2':0.37,'3':0.29,'4':0.28})[tok]||0.3};
 loadAll().catch(()=>{});
 export const _dbg={get D(){return D},seg,evalSeg,stance};

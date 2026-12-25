@@ -1,0 +1,13 @@
+Third-party parts in this app
+
+three.js, GLTFLoader.js, BufferGeometryUtils.js, SkeletonUtils.js
+  three.js r170, MIT License, (c) three.js authors. https://threejs.org
+
+mp-vision.js, mp-wasm.js
+  MediaPipe Tasks Vision 1.5.0 (@mediapipe/tasks-vision), Apache License 2.0, (c) Google.
+  https://github.com/google-ai-edge/mediapipe
+  The pose model and the WebAssembly binary are downloaded at run time from
+  storage.googleapis.com/mediapipe-models and cdn.jsdelivr.net.
+
+boxer.glb, moves.bin
+  Character and motion clips from Adobe Mixamo (mixamo.com), converted for this app.

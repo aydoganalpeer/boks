@@ -1,4 +1,5 @@
 import {Fig,FG} from './fig3d.js';
+import {camSheet} from './cam.js';
 /* ========== storage & i18n ========== */
 const S={get(k,d){try{const v=localStorage.getItem('b2_'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('b2_'+k,JSON.stringify(v))}catch(e){}}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -664,9 +665,10 @@ function vTrain(){nav('ant');const sk=curSk(),idx=SK.indexOf(sk)+1,bag=S.get('ba
  h+='<div class="seg" id="bg" style="margin-bottom:12px"><button data-b="1" class="'+(bag?'on':'')+'">'+t('hasBag')+'</button><button data-b="0" class="'+(!bag?'on':'')+'">'+(LG==='en'?'No bag':'Torba yok')+'</button></div>';
  h+='<div class="card"><h3>'+t('sessShape')+'</h3>'+R.map((r,i)=>'<div class="sr"><span class="n">'+(i+1)+'</span>'+esc(r.t)+'<span class="mut sm" style="margin-left:auto">'+fmt(r.sec)+'</span></div>').join('')+'</div>';
  h+='<button class="hero blue" id="mx"><span class="i">🔀</span><span><b>'+t('mix')+'</b><small>'+t('mixSub')+'</small></span></button>';
+ h+='<button class="hero blue" id="cm"><span class="i">📷</span><span><b>'+X(["Kameralı savunma","Camera defence"])+'</b><small>'+X(["Rakip atar, kamera savunmanı sayar","He throws, the camera counts your defence"])+'</small></span></button>';
  if(feetLv()>1)h+='<button class="lnk" id="fb" style="margin-bottom:16px">'+t('lvBack')+'</button>';
  app.innerHTML=h;bindHdr();
- $('go').onclick=()=>runSkill(sk,bag?'bag':'shadow');$('ins').onclick=()=>skillSheet(sk.id);$('mx').onclick=mixSheet;
+ $('go').onclick=()=>runSkill(sk,bag?'bag':'shadow');$('ins').onclick=()=>skillSheet(sk.id);$('mx').onclick=mixSheet;$('cm').onclick=()=>camSheet({S,X,say,beep,unlockAudio,newFig,killFig,sheet,closeSheet});
  const fb=$('fb');if(fb)fb.onclick=()=>{S.set('feetBack',S.get('feetBack',0)+1);vTrain()};
  app.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{S.set('bag',b.dataset.b==='1');vTrain()})}
 function mixDefault(){const m=skDone().slice(),c=curSk().id;if(!m.includes(c))m.push(c);if(m.length<2){const i=SK.findIndex(s=>s.id===c);SK.slice(0,Math.max(2,i+2)).forEach(s=>{if(!m.includes(s.id))m.push(s.id)})}return SK.map(s=>s.id).filter(id=>m.includes(id))}
