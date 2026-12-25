@@ -6,6 +6,7 @@ three.js, GLTFLoader.js, BufferGeometryUtils.js, SkeletonUtils.js
 mp-vision.js, mp-wasm.js
   MediaPipe Tasks Vision 1.5.0 (@mediapipe/tasks-vision), Apache License 2.0, (c) Google.
   https://github.com/google-ai-edge/mediapipe
+  mp-vision.js is modified: its usage logger is switched off, so nothing is reported to Google.
   The pose model and the WebAssembly binary are downloaded at run time from
   storage.googleapis.com/mediapipe-models and cdn.jsdelivr.net.
 
