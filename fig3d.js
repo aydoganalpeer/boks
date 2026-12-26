@@ -40,6 +40,7 @@ export const M={
  // feet
  step:{p:[['stepF',0,30,1.25,'t']]},out:{p:[['stepB',0,27,1.15,'t']]},left:{p:[['stepL',0,24,1.05,'t']]},right:{p:[['stepR',0,26,1.1,'t']]},
  pivot:{p:[['pivL',0,38,1.15,'tr']]},launch:{p:[['stepF',0,30,1.55,'t']]},
+ feint:{ov:[[{z:0.09,d:0.05,lean:0.12,la:[0,0,0.08]},.11],[Z0,.17]]},fl:{ov:[[{x:0.11,d:0.05,bend:0.14},.11],[Z0,.16]]},fr:{ov:[[{x:-0.11,d:0.05,bend:-0.14},.11],[Z0,.16]]}, // fake start: forward, to his left, to his right
  back:{ov:[[{z:-0.13,lean:-0.14,d:0.03},.17],[Z0,.24]]},lean:{ov:[[{z:-0.15,lean:-0.2,d:0.02},.2],[Z0,.26]]},
  // defence: small body mechanics on top of the recorded guard, feet stay planted
  slip:{ov:[[{x:-0.13,bend:-0.42,d:0.11,lean:0.12,tw:-0.18},.17],[Z0,.23]]},

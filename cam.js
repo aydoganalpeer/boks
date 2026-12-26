@@ -10,7 +10,7 @@
    No speech here: on iOS speechSynthesis freezes the camera picture (seen on 25 Dec 2026), so these modes only beep. */
 import {FG} from './fig3d.js';
 
-const VER='12.0';
+const VER='12.1';
 const CFG=Object.assign({loader:new URL('./mp-wasm.js',import.meta.url).href,
  bin:'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm/vision_wasm_internal.wasm',
  model:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:'CPU',len:120},window.__CAMCFG||{});
