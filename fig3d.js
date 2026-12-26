@@ -1,4 +1,4 @@
-/* 3D boxer v9: a Mixamo character (boxer.glb) driven by motion-capture clips (moves.bin) plus small procedural overlays.
+/* 3D boxer v10: a Mixamo character (boxer.glb) driven by motion-capture clips (moves.bin) plus small procedural overlays.
    Fighter frame: faces +Z, up +Y, fighter's left = +X. Orthodox stance. Scene units: metres (bones are in cm). */
 import * as THREE from 'three';
 import {GLTFLoader} from './GLTFLoader.js';
@@ -55,6 +55,7 @@ export const M={
  o_in:{p:[['stepF',0,30,1.3,'t'],['jab',4,24,1.15],['stepB',0,27,1.1,'t']]},
  o_circle:{p:[['stepL',0,24,1,'t'],['stepL',0,24,1,'t'],['stepR',0,26,1,'t'],['stepR',0,26,1,'t']]},
  o_drop:{ov:[[{la:[0.06,-0.36,-0.04],ra:[-0.06,-0.36,0.0],lean:-0.03},.3],[{la:[0.06,-0.36,-0.04],ra:[-0.06,-0.36,0.0],lean:-0.03},.6],[Z0,.3]]},
+ o_open:{ov:[[{la:[0.07,-0.4,-0.04],ra:[-0.07,-0.4,0.0],lean:-0.03},.22],[{la:[0.07,-0.4,-0.04],ra:[-0.07,-0.4,0.0],lean:-0.03},6],[Z0,.3]]}, // guard stays open until the next move (camera attack)
  o_shell:{ov:[[{L:SHL,R:SHR,d:0.07,lean:0.2},.25],[{L:SHL,R:SHR,d:0.07,lean:0.2},.6],[Z0,.3]]},
  o_ropes:{ov:[[{L:SHL,R:SHR,z:-0.2,lean:-0.2,d:0.08},.35],[{L:SHL,R:SHR,z:-0.2,lean:-0.2,d:0.08},.6],[Z0,.4]]},
  o_tired:{ov:[[{la:[0.05,-0.22,-0.02],ra:[-0.05,-0.22,0.0],lean:0.28,d:0.08},.5],[{la:[0.05,-0.24,-0.02],ra:[-0.05,-0.24,0.0],lean:0.3,d:0.1},.6],[Z0,.4]]},
