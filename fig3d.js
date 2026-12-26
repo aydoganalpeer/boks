@@ -125,8 +125,8 @@ export const VIEWS={q:[-2.05,1.35,2.85],f:[0,1.25,3.6],s:[-3.6,1.25,0.3],o:[-0.7
 export const POV={near:1.75,ly:[1.03,1.27],fov:46,glove:1.1};
 const QYPI=Q().setFromAxisAngle(YA,Math.PI);
 export class Fig{
- constructor(el,o={}){this.el=el;this.opp=!!o.opp;this.speed=1;this.view=o.view||'q';this.mirror=o.mirror!==false&&!this.opp;this.alive=true;this.ready=false;this.paused=false;
-  this.R={x:0,z:0,yaw:0};this.queue=[];this.seg=null;this.ov=null;this.ct=V();this.cyaw=0;this.nu=0;this.dly=null;this.am=null;
+ constructor(el,o={}){this.el=el;this.opp=!!o.opp;this.speed=1;this.view=o.view||'q';this.mirror=o.mirror!==false&&!this.opp;this.alive=true;/* rate: a pace on top of speed, set from the round screen */this.ready=false;this.paused=false;
+  this.R={x:0,z:0,yaw:0};this.queue=[];this.seg=null;this.ov=null;this.ct=V();this.cyaw=0;this.nu=0;this.dly=null;this.am=null;this.rate=1;
   const w=el.clientWidth||320,h=el.clientHeight||Math.round(w*0.9);
   this.r=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'});this.r.setPixelRatio(Math.min(2,window.devicePixelRatio||1));this.r.setSize(w,h);this.r.outputColorSpace=THREE.SRGBColorSpace;
   this.r.shadowMap.enabled=true;el.innerHTML='';el.appendChild(this.r.domElement);this.r.domElement.style.cssText='display:block;width:100%;height:100%';
@@ -167,17 +167,17 @@ export class Fig{
  _commit(){const S=this.seg;if(!S||S.idle||S.done)return;S.done=true;if(S.t||S.turn){const u=cl((this.f-S.a)/Math.max(1,S.b-S.a));if(u>0.6)endRoot(S,this.R)}}
  step(dt){const S=this.seg,fps=D.fps;
   if(this.rc){const r=this.rc;r.t+=dt/0.5;const u=sm(cl(r.t));this.R.x=r.x*(1-u);this.R.z=r.z*(1-u);this.R.yaw=r.yaw*(1-u);if(r.t>=1)this.rc=null}
-  this.f+=dt*fps*S.rate*(S.idle?1:this.speed);
+  this.f+=dt*fps*S.rate*(S.idle?1:this.speed*this.rate);
   if(this.f>=S.b){this.f=S.b;if(S.idle){this._idle(0.3)}else{evalSeg(S,S.b,this.R,this.cur);this._commit();if(this.queue.length)this._begin(this.queue.shift(),CFG.fade);else{this._idle(0.22);if(this.opp&&Math.hypot(this.R.x,this.R.z)>0.01)this.rc={x:this.R.x,z:this.R.z,yaw:this.R.yaw,t:0}}}}
   const A=this.seg;evalSeg(A,this.f,this.R,this.cur);
   if(this.fw<1){this.fw=Math.min(1,this.fw+dt/Math.max(0.01,this.fd));blend(this.from,this.cur,sm(this.fw),this.out)}else copyPose(this.cur,this.out);
   this.apply(this.out);
-  if(this.ov){const o=this.ov;o.t+=dt*this.speed;let t=o.t,i=0,prev=o.from;while(i<o.k.length&&t>o.k[i][1]){t-=o.k[i][1];prev=o.k[i][0];i++}
+  if(this.ov){const o=this.ov;o.t+=dt*this.speed*this.rate;let t=o.t,i=0,prev=o.from;while(i<o.k.length&&t>o.k[i][1]){t-=o.k[i][1];prev=o.k[i][0];i++}
    if(i>=o.k.length){this.ov=null;this.ovv=null}else{const u=io(cl(t/o.k[i][1])),to=o.k[i][0],v={};
     for(const k in Z0)v[k]=(prev[k]||0)+((to[k]||0)-(prev[k]||0))*u;
     for(const k of ['L','R','la','ra']){const a=prev[k],b=to[k];if(a&&b){v[k]=a.map((x,j)=>x+(b[j]-x)*u);v[k+'w']=1}else if(b){v[k]=b;v[k+'w']=u}else if(a){v[k]=a;v[k+'w']=1-u}}
     this.ovv=v;this.overlay(v)}}
-  if(this.am){const a=this.am,b=this.b;a.t+=dt*this.speed;const w=a.t<=a.h?sm(cl((a.t-0.25*a.h)/(0.75*a.h))):1-sm(cl((a.t-a.h)/0.2));
+  if(this.am){const a=this.am,b=this.b;a.t+=dt*this.speed*this.rate;const w=a.t<=a.h?sm(cl((a.t-0.25*a.h)/(0.75*a.h))):1-sm(cl((a.t-a.h)/0.2));
    if(a.t>a.h+0.2)this.am=null;else if(w>0.001){const up=b[a.s+'Arm'],lo=b[a.s+'ForeArm'],hd=b[a.s+'Hand'];const S=wpos(up,V()),K=wpos(lo,V()),H=wpos(hd,V());
     const pole=K.clone().sub(S.clone().add(H).multiplyScalar(0.5));const T=H.clone().lerp(a.T,w);ik(up,lo,hd,T,pole);this.model.updateMatrixWorld(true)}}
   this.gloves()}

@@ -16,7 +16,7 @@ const T={
  reset:["Sayaçları sıfırla","Reset counters"],resetQ:["Sayaçlar sıfırlansın mı?","Reset the counters?"],lang:["Dil","Language"],
  thisHw:["Bu haftanın ödevi","This week's homework"],daysDone:["yapılan gün","days done"],
  done:["Bitti ✓","Done ✓"],doneTx:["Eline sağlık. Eldivenleri havalandır, sargıları kurut.","Well done. Air out the gloves, dry the wraps."],
- rest:["Dinlen","Rest"],next:["Sıradaki","Next"],pause:["❚❚ Duraklat","❚❚ Pause"],resume:["▶ Devam","▶ Resume"],end:["BİTTİ","DONE"],restTag:["DİNLEN","REST"],
+ rest:["Dinlen","Rest"],next:["Sıradaki","Next"],pause:["❚❚ Duraklat","❚❚ Pause"],resume:["▶ Devam","▶ Resume"],end:["BİTTİ","DONE"],restTag:["DİNLEN","REST"],pace:["Hız","Speed"],
  mirror:["ayna görünümü · senin gibi","mirror view · like you"],opp:["rakip · sana bakıyor","opponent · facing you"],
  guard:["Gard · reset","Guard · reset"],fast:["HIZLI!","FAST!"],fastSub:["Düz yumruklar, gevşek","Straight punches, loose"],restSub:["Gard yerinde, nefes","Guard up, breathe"],
  power:["GÜÇ","POWER"],powerSub:["Sonra tam reset","Then full reset"],
@@ -551,24 +551,28 @@ function figMount(root,id){const el=root.querySelector('#'+id);const F=newFig(el
  root.querySelectorAll('[data-fs]').forEach(b=>b.onclick=()=>{F.speed=+b.dataset.fs;S.set('fspd',F.speed);sb()});
  root.querySelectorAll('[data-fv]').forEach(b=>b.onclick=()=>{F.setView(b.dataset.fv);S.set('fview',b.dataset.fv);sb()});return F}
 function figLoop(F,seq,gap,onTok){let alive=true,i=0,tm;const nx=()=>{if(!alive)return;if(!F.ready){tm=setTimeout(nx,300);return}
-  if(i>=seq.length){onTok&&onTok(-1);i=0;tm=setTimeout(nx,gap*1000);return}const k=seq[i];F.play(k);onTok&&onTok(i);i++;tm=setTimeout(nx,Math.max(220,FG.dur(k)/F.speed*1000+80))};
+  if(i>=seq.length){onTok&&onTok(-1);i=0;tm=setTimeout(nx,gap*1000);return}const k=seq[i];F.play(k);onTok&&onTok(i);i++;tm=setTimeout(nx,Math.max(220,FG.dur(k)/(F.speed*(F.rate||1))*1000+80))};
  tm=setTimeout(nx,500);return()=>{alive=false;clearTimeout(tm)}}
 let SHEET={stop:null,figs:[]};
 
 /* ========== runner ========== */
 const TEMPO={slow:{sp:0.6,gap:0.55,rst:2.6},mid:{sp:0.85,gap:0.2,rst:1.8},fast:{sp:1.1,gap:0.05,rst:1.2}};
 const RN={};
+/* Pace inside a round (asked for by Alper on 26 Dec 2026): 🐢 / 🐇 on the round screen make every drill slower or faster.
+   It scales the time between commands and the figure's moves, not the round clock, the rest or the interval phases. It is remembered. */
+const PACES=[0.5,0.65,0.8,1,1.25,1.5,2];const PK=()=>RN.k||1;
+function setPace(d){const i=PACES.indexOf(PK()),j=Math.max(0,Math.min(PACES.length-1,(i<0?3:i)+d));RN.k=PACES[j];S.set('pace',RN.k);if(RN.fig)RN.fig.rate=RN.k;draw()}
 function fmt(s){s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function startRun(rounds,opts={}){
  unlockAudio();closeSheet(true);
- Object.assign(RN,{rounds,i:0,ph:'g',left:opts.ready===0?0.01:5,rest:opts.rest||60,paused:false,onDone:opts.onDone||null,title:opts.title||'',ev:0,st:null,last:Date.now(),prevStop:null});
+ Object.assign(RN,{rounds,i:0,ph:'g',left:opts.ready===0?0.01:5,rest:opts.rest||60,paused:false,onDone:opts.onDone||null,title:opts.title||'',ev:0,st:null,last:Date.now(),prevStop:null,k:PACES.includes(S.get('pace',1))?S.get('pace',1):1});
  const el=$('run');el.innerHTML='';el.classList.add('on');document.body.style.overflow='hidden';
  try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>RN.wl=w).catch(()=>{})}catch(e){}
  RN.cue=t('getReady');RN.sub=t('stance');say('Get ready');draw();prevLoop(rounds[0]);clearInterval(RN.tm);RN.tm=setInterval(tick,100);
 }
 function stopRun(done){try{window._sil&&window._sil.pause()}catch(e){}clearInterval(RN.tm);RN.tm=null;if(RN.prevStop){RN.prevStop();RN.prevStop=null}if(RN.st)clearTimeout(RN.st.rt);killFig(RN.fig);RN.fig=null;$('run').innerHTML='';try{speechSynthesis.cancel()}catch(e){}try{RN.wl&&RN.wl.release()}catch(e){}$('run').classList.remove('on','rest','vis');document.body.style.overflow='';if(done&&RN.onDone)RN.onDone();}
 function wantVis(r){return r&&r.m==='react'&&(r.vis!==undefined?!!r.vis:S.get('rvis',true))}
-function ensureFig(vis){if(RN.fig&&RN.fig.opp===vis)return;killFig(RN.fig);const el=$('rfig');if(!el)return;RN.fig=newFig(el,{opp:vis,view:vis?'o':S.get('fview','q'),mirror:true});RN.fig.speed=1;
+function ensureFig(vis){if(RN.fig&&RN.fig.opp===vis)return;killFig(RN.fig);const el=$('rfig');if(!el)return;RN.fig=newFig(el,{opp:vis,view:vis?'o':S.get('fview','q'),mirror:true});RN.fig.speed=1;RN.fig.rate=PK();
  $('run').classList.toggle('vis',vis);const lb=document.querySelector('#run .fig3 .lab');if(lb)lb.textContent=vis?t('opp'):t('mirror')}
 function prevLoop(r){if(RN.prevStop){RN.prevStop();RN.prevStop=null}if(!r||r.m!=='combo'||!RN.fig||RN.fig.opp)return;const c=r.combos[0];RN.fig.speed=0.6;RN.seqHtml=seqHtml(c.s,-1);RN.prevStop=figLoop(RN.fig,c.s,1.0,i=>{RN.seqHtml=seqHtml(c.s,i)})}
 function beginRound(){const r=RN.rounds[RN.i];if(RN.prevStop){RN.prevStop();RN.prevStop=null}RN.ph='w';RN.left=r.sec;$('run').classList.remove('rest');beep(1,660);say('Round '+(RN.i+1));
@@ -577,7 +581,7 @@ function beginRound(){const r=RN.rounds[RN.i];if(RN.prevStop){RN.prevStop();RN.p
  if(r.m==='int'){const p=phs(r)[0];RN.st.pi=0;RN.st.sp=p.sec;RN.st.on=!!p.act;RN.cue=p.c;RN.sub=p.s;say(p.v)}}
 function tick(){if(RN.paused){RN.last=Date.now();return}const now=Date.now(),dt=(now-RN.last)/1000;RN.last=now;RN.left-=dt;const r=RN.rounds[RN.i];
  if(RN.ph==='g'){if(RN.left<=3&&RN.left+dt>3)beep(1,440);else if(RN.left<=2&&RN.left+dt>2)beep(1,440);else if(RN.left<=1&&RN.left+dt>1)beep(1,440);if(RN.left<=0)beginRound()}
- else if(RN.ph==='w'){RN.ev-=dt;if(RN.ev<=0)fire(r);
+ else if(RN.ph==='w'){RN.ev-=dt*PK();if(RN.ev<=0)fire(r);
   if(r.m==='int'){const P=phs(r),st=RN.st;st.sp-=dt;if(st.sp<=0){st.pi=((st.pi||0)+1)%P.length;const p=P[st.pi];st.sp=p.sec;st.on=!!p.act;beep(p.act?1:2,p.act?990:500);say(p.v);RN.cue=p.c;RN.sub=p.s}}
   if(RN.left<=10&&RN.left+dt>10&&r.sec>20){beep(1,440);say('Ten seconds')}
   if(RN.left<=0){beep(3,880);if(RN.st)clearTimeout(RN.st.rt);if(RN.i>=RN.rounds.length-1){RN.ph='end';draw();say('Done');setTimeout(()=>stopRun(true),1500);clearInterval(RN.tm);return}
@@ -590,7 +594,7 @@ const reactList=r=>r.items?r.items:r.set?REACT.filter(x=>r.set.includes(x.c)):rS
 function fire(r){const st=RN.st,F=RN.fig;
  if(r.m==='combo'&&r.call){const tp=TEMPO[r.tempo||'mid'];const c=pick(st.order,st.prevC);st.prevC=c;const op=S.get('opp',true)&&c.opp&&c.opp[0];
   say((op?c.opp[0][1]+'. ':'')+c.s.map(k=>MV[k][1]).join(', '));RN.cue=X(c.n);RN.sub=op?'👤 '+X(c.opp[0][0]):'';RN.seqHtml=seqHtml(c.s,-1);clearTimeout(st.rt);
-  if(F){F.speed=tp.sp;let i=0;const go=()=>{if(i>=c.s.length||RN.st!==st||RN.ph!=='w')return;const k=c.s[i++];F.play(k);RN.seqHtml=seqHtml(c.s,i-1);st.rt=setTimeout(go,FG.dur(k)/tp.sp*1000+80)};st.rt=setTimeout(go,900)}
+  if(F){F.speed=tp.sp;let i=0;const go=()=>{if(i>=c.s.length||RN.st!==st||RN.ph!=='w')return;const k=c.s[i++];F.play(k);RN.seqHtml=seqHtml(c.s,i-1);st.rt=setTimeout(go,(FG.dur(k)/tp.sp*1000+80)/PK())};st.rt=setTimeout(go,900/PK())}
   RN.ev=0.9+c.s.reduce((a,k)=>a+FG.dur(k)/tp.sp+0.08,0)+tp.rst;return}
  if(r.m==='combo'){const tp=TEMPO[r.tempo||'mid'];
   if(!st.cur){st.cur=st.order[st.ci%st.order.length];st.ti=-1;st.oppAt=-1;
@@ -601,13 +605,13 @@ function fire(r){const st=RN.st,F=RN.fig;
   else{st.rep++;RN.seqHtml=seqHtml(st.cur.s,-1);const last=st.rep>=3;if(r.chk&&r.chk.length&&(!r.flow||last)){st.ck=(st.ck||0)+1;RN.cue=t('chkQ');RN.sub=r.chk[st.ck%r.chk.length];RN.ev=Math.max(tp.rst,3.2)}else{RN.sub=r.flow?'':t('guard');RN.ev=r.flow?0.7:tp.rst}if(last){st.rep=0;st.ci++}st.cur=null}
  }else if(r.m==='react'&&RN.vis&&F){const c=pick(reactList(r),st.prev);st.prev=c;RN.cue='👀';RN.sub=r.txt||'';RN.seqHtml='';const sh=r.reveal!==undefined?!!r.reveal:S.get('rev',true);clearTimeout(st.rt);
   const live=()=>RN.st===st&&st.prev===c&&RN.ph==='w';F.speed=r.ospd||S.get('ospd',0.8);
-  st.rt=setTimeout(()=>{if(!live())return;let i=0;const go=()=>{if(!live()||RN.paused)return;if(i>=c.o.length){st.rt=setTimeout(()=>{if(!live())return;RN.cue=X(c.s);if(sh){RN.sub='→ '+X(c.a);RN.seqHtml=seqHtml(c.q,-1)}draw()},S.get('rdel',1.0)*1000);return}const k=c.o[i++];F.play(k);st.rt=setTimeout(go,Math.max(300,FG.dur(k)/F.speed*1000*0.8))};go()},300+Math.random()*900);
+  st.rt=setTimeout(()=>{if(!live())return;let i=0;const go=()=>{if(!live()||RN.paused)return;if(i>=c.o.length){st.rt=setTimeout(()=>{if(!live())return;RN.cue=X(c.s);if(sh){RN.sub='→ '+X(c.a);RN.seqHtml=seqHtml(c.q,-1)}draw()},S.get('rdel',1.0)*1000/PK());return}const k=c.o[i++];F.play(k);st.rt=setTimeout(go,Math.max(300,FG.dur(k)/F.speed*1000*0.8)/PK())};go()},300+Math.random()*900);
   RN.ev=Math.max(S.get('gap',5),4.5)
  }else if(r.m==='react'&&r.olv===4){const o=pick(OPEN,st.prev);st.prev=o;beep(1,720);say(o[1]);RN.cue=X(o[0]);RN.sub=t('openSub');RN.seqHtml='';RN.ev=6.5
  }else if(r.m==='react'){const c=pick(reactList(r),st.prev);st.prev=c;say(c.c);RN.cue=X(c.s);RN.sub='';RN.seqHtml='';const sh=r.reveal!==undefined?!!r.reveal:S.get('rev',true);clearTimeout(st.rt);
-  st.rt=setTimeout(()=>{if(RN.st!==st||RN.ph!=='w')return;if(sh){RN.sub='→ '+X(c.a);RN.seqHtml=seqHtml(c.q,-1);if(F&&c.q[0]){F.speed=1;F.play(c.q[0])}}draw()},S.get('rdel',1.0)*1000);RN.ev=S.get('gap',5)}
+  st.rt=setTimeout(()=>{if(RN.st!==st||RN.ph!=='w')return;if(sh){RN.sub='→ '+X(c.a);RN.seqHtml=seqHtml(c.q,-1);if(F&&c.q[0]){F.speed=1;F.play(c.q[0])}}draw()},S.get('rdel',1.0)*1000/PK());RN.ev=S.get('gap',5)}
  else if(r.m==='foot'){const lv=r.lv||5,FT=FEET[lv];const f=pick(FT,st.prev);st.prev=f;click();say(f[1]);RN.cue=X(f[0]);RN.sub='';RN.seqHtml=f[2].length>1?seqHtml(f[2],-1):'';
-  if(F){F.speed=lv>=5?1.1:0.9;let i=0;const go=()=>{if(i>=f[2].length||RN.st!==st)return;const k=f[2][i++];F.play(k);st.rt=setTimeout(go,FG.dur(k)/F.speed*1000+60)};go()}
+  if(F){F.speed=lv>=5?1.1:0.9;let i=0;const go=()=>{if(i>=f[2].length||RN.st!==st)return;const k=f[2][i++];F.play(k);st.rt=setTimeout(go,(FG.dur(k)/F.speed*1000+60)/PK())};go()}
   RN.ev=FTEMPO[lv]+(f[2].length-1)*0.7}
  else if(r.m==='power'){const P=[['2','two',["Tek sert 2","One hard 2"]],['3','three',["Tek sert 3","One hard 3"]],['2','one two',["Sert 1-2","Hard 1-2"]],['3','two three',["Sert 2-3","Hard 2-3"]],['3b','body hook',["Sert gövde kroşesi","Hard body hook"]]];const p=pick(P,st.prev);st.prev=p;say('Power! '+p[1]);if(F){F.speed=1;F.play(p[0])}RN.cue=t('power')+': '+X(p[2]);RN.sub=t('powerSub');RN.ev=4.5}
  else if(r.m==='int'){const p=phs(r)[st.pi||0];if(F&&p.act){if(p.act===2){st.pp=pick(['2','3','3b'],st.pp);F.speed=1;F.play(st.pp)}else{F.speed=1.2;F.play(Math.random()<.5?'1':'2')}}RN.ev=p.act===2?1.4:0.45}
@@ -616,16 +620,16 @@ function fire(r){const st=RN.st,F=RN.fig;
 function seqHtml(s,cur){return '<div class="seq">'+s.map((k,i)=>'<span class="'+(MV[k][2]==='d'?'d ':MV[k][2]==='f'?'f ':'')+(i===cur?'now':'')+'">'+esc(ML(k))+'</span>').join('')+'</div>'}
 function draw(){const el=$('run');if(!el.classList.contains('on'))return;const r=RN.rounds[RN.i];
  if(!$('rck')){el.innerHTML='<div class="hd"><span id="rhd"></span><span id="rtg"></span></div><div class="ph" id="rph"></div><div class="bar"><i id="rbar"></i></div><div class="top2"><div class="ck" id="rck"></div><div class="cw"><div class="cue" id="rcue"></div><div class="sub" id="rsub"></div></div></div><div id="rseq"></div>'+
-  '<div class="fig3 run"><div class="fv" id="rfig"></div><div class="lab"></div><div class="vb">'+['q','f','s'].map(v=>'<button data-fv="'+v+'">'+t('v'+v.toUpperCase())+'</button>').join('')+'</div></div><div class="info" id="rinfo"></div><div class="ctl"><button class="btn" id="rx">✕</button><button class="btn yel" id="rp"></button><button class="btn" id="rs">⏭</button></div>';
+  '<div class="fig3 run"><div class="fv" id="rfig"></div><div class="lab"></div><div class="vb">'+['q','f','s'].map(v=>'<button data-fv="'+v+'">'+t('v'+v.toUpperCase())+'</button>').join('')+'</div></div><div class="info" id="rinfo"></div><div class="ctl"><button class="btn" id="rx" style="flex:1 1 0;min-width:0;padding:0">✕</button><button class="btn" id="rsl" style="flex:1 1 0;min-width:0;padding:0;font-size:26px" aria-label="slower">🐢</button><button class="btn yel" id="rp" style="flex:2.1 1 0;min-width:0;padding:0"></button><button class="btn" id="rfa" style="flex:1 1 0;min-width:0;padding:0;font-size:26px" aria-label="faster">🐇</button><button class="btn" id="rs" style="flex:1 1 0;min-width:0;padding:0">⏭</button></div>';
   ensureFig(wantVis(r));
   el.querySelectorAll('[data-fv]').forEach(b=>b.onclick=()=>{if(RN.fig&&!RN.fig.opp){RN.fig.setView(b.dataset.fv);S.set('fview',b.dataset.fv)}});
   $('rx').onclick=()=>stopRun(false);
   $('rp').onclick=()=>{RN.paused=!RN.paused;if(RN.fig)RN.fig.paused=RN.paused;try{speechSynthesis.cancel()}catch(e){}draw()};
-  $('rs').onclick=()=>{RN.left=0.01}}
+  $('rs').onclick=()=>{RN.left=0.01};$('rsl').onclick=()=>setPace(-1);$('rfa').onclick=()=>setPace(1)}
  const tot=RN.ph==='r'?RN.rest:RN.ph==='g'?5:r.sec,pct=100-Math.max(0,RN.left)/tot*100;
  const set=(id,v,html)=>{const e=$(id);if(e&&e._v!==v){e._v=v;if(html)e.innerHTML=v;else e.textContent=v}};
  set('rhd',RN.title+' · '+(RN.i+1)+' / '+RN.rounds.length);
- set('rtg',RN.ph==='r'?t('restTag'):RN.ph==='end'?t('end'):'');
+ set('rtg',RN.ph==='r'?t('restTag'):RN.ph==='end'?t('end'):t('pace')+' '+String(PK()).replace('.',LG==='en'?'.':',')+'×');
  set('rph',RN.ph==='r'?t('next')+': '+RN.rounds[RN.i+1].t:r.t);
  $('rbar').style.width=pct+'%';
  set('rck',RN.ph==='end'?'✓':fmt(RN.left));
