@@ -1,11 +1,13 @@
 /* Camera modes: the front camera watches the user through a pose model.
-   - defence: the opponent throws one punch at a time and the camera says whether it was defended
+   - defence: the opponent steps in and throws at the lens; the camera says whether each punch was defended.
+              One punch at a time first; after three defended in a row he throws two in a row (Kev's block ladder).
    - attack:  the opponent opens up, a short chain is shown and the camera counts which hand came out
+   The opponent is seen through your own eyes (fig3d view p): the step in and the wind-up are the warning.
    Pose tracking: MediaPipe Pose Landmarker (lite), loaded on first use. The picture never leaves the phone.
    No speech here: on iOS speechSynthesis freezes the camera picture (seen on 25 Dec 2026), so these modes only beep. */
 import {FG} from './fig3d.js';
 
-const VER='10.0';
+const VER='11.0';
 const CFG=Object.assign({loader:new URL('./mp-wasm.js',import.meta.url).href,
  bin:'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm/vision_wasm_internal.wasm',
  model:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:'CPU',len:120},window.__CAMCFG||{});
@@ -22,9 +24,15 @@ export const TH=Object.assign({
  near:0.34,far:0.13,nearRun:0.45,nearAtk:0.28,nearRunAtk:0.38,guardLow:0.55,
  pFa:0.62,pFaBack:0.8,pExt:0.42,pRise:0.13,pWide:0.45,pS:3,pSlow:1.5,pMax:1.0},saved); // punches: forearm pointing at the camera, arm reaching, wide swing
 
-const TEMPO={calm:{sp:0.6,tel:0.8,name:1,gap:[2.4,3.2],late:0.34,aBase:1.6,aPer:0.9},
- normal:{sp:0.72,tel:0.45,name:0,gap:[1.8,2.6],late:0.26,aBase:1.2,aPer:0.7},
- fast:{sp:0.9,tel:0.22,name:0,gap:[1.2,1.9],late:0.2,aBase:0.9,aPer:0.5}};
+/* step: he steps in (s) · trav: the glove travels to you (s) · late: grace after it lands · cmb: between two landings in a series
+   calm = with help: the punch is named and its side glows while he steps in */
+const TEMPO={calm:{step:0.7,trav:1.0,name:1,gap:[1.4,2.0],late:0.3,cmb:1.35,aBase:1.6,aPer:0.9},
+ normal:{step:0.45,trav:0.66,name:0,gap:[1.2,1.8],late:0.24,cmb:1.0,aBase:1.2,aPer:0.7},
+ fast:{step:0.28,trav:0.42,name:0,gap:[0.9,1.4],late:0.18,cmb:0.75,aBase:0.9,aPer:0.5}};
+/* where each glove lands, in his frame (metres): just in front of the lens, i.e. your face */
+const AIM={'1':[0.07,1.40,0.98],'2':[0.05,1.40,1.0],'3':[0.06,1.42,0.88],'4':[0.04,1.42,0.9]};
+/* two in a row: the two-punch steps of Kev's block ladder (1-2 parry+slip, 1-4 parry+roll, 3-2 block+slip) */
+const COMBOS=[['1','2'],['1','4'],['3','2']];
 const NAME={'1':['Jab','Jab'],'2':['Cross','Cross'],'3':['Sol kroşe','Left hook'],'4':['Sağ kroşe','Right hook'],'5':['Sol aparkat','Left uppercut'],'6':['Sağ aparkat','Right uppercut']};
 /* opponent's left hand ('1','3') arrives on your right side, his right hand ('2','4') on your left */
 const SIDE={'1':'r','2':'l','3':'r','4':'l'};
@@ -98,8 +106,8 @@ const CSS=`#cam{position:fixed;inset:0;z-index:60;background:#0b0d10;color:#fff;
 #cam .kch{min-width:78px;padding:8px 10px 9px;border-radius:16px;background:#1d2229ee;border:3px solid #3a424d;text-align:center;box-shadow:0 4px 14px #0008}
 #cam .kch b{display:block;font-size:52px;line-height:1;font-weight:900}#cam .kch small{display:block;margin-top:3px;font-size:13px;font-weight:700;color:#c9ced6;white-space:nowrap}
 #cam .kch.now{border-color:#f5c518}#cam .kch.hit{background:#1f7a4a;border-color:#5fd38d}#cam .kch.miss{background:#7a1f1f;border-color:#ff6b6b}
-#cam .tel{position:absolute;top:0;bottom:0;width:38%;pointer-events:none;opacity:0;transition:opacity .12s}
-#cam .tel.r{right:0;background:linear-gradient(to left,#ff3b3bcc,#ff3b3b00)}#cam .tel.l{left:0;background:linear-gradient(to right,#ff3b3bcc,#ff3b3b00)}#cam .tel.kon{opacity:1}
+#cam .tel{position:absolute;top:0;bottom:0;width:26%;pointer-events:none;opacity:0;transition:opacity .12s}
+#cam .tel.r{right:0;background:linear-gradient(to left,#ff3b3b99,#ff3b3b00)}#cam .tel.l{left:0;background:linear-gradient(to right,#ff3b3b99,#ff3b3b00)}#cam .tel.kon{opacity:1}
 #cam .flash{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .5s}
 #cam .flash.hit{box-shadow:inset 0 0 0 12px #ff3b3b;background:#ff3b3b33;opacity:1;transition:none}
 #cam .flash.kok{box-shadow:inset 0 0 0 12px #37c978;background:#37c97826;opacity:1;transition:none}
@@ -125,7 +133,7 @@ const chainOf=S=>CHAINS[(S.get('camAtk',0)|0)%CHAINS.length];
 /* first step: which camera round (two choices); the tempo comes on the next sheet, so no screen offers more than three */
 export function camPick(env){const {X,sheet}=env;const L=(a,b)=>X([a,b]);
  sheet('<h2>📷 '+L('Kameralı raunt','Camera round')+'</h2><div class="mut" style="margin-bottom:14px">'+L('Kamera seni izler ve sayar. Görüntü telefondan çıkmaz.','The camera watches you and counts. The picture stays on the phone.')+'</div>'+
-  '<button class="hero blue" id="cpd"><span class="i">🛡️</span><span><b>'+L('Savunma','Defence')+'</b><small>'+L('Rakip atar; “Savundun” ya da “Yedin” der','He throws; it says “Defended” or “Hit”')+'</small></span></button>'+
+  '<button class="hero blue" id="cpd"><span class="i">🛡️</span><span><b>'+L('Savunma','Defence')+'</b><small>'+L('Rakip sana doğru atar; “Savundun” ya da “Yedin” der','He throws at you; it says “Defended” or “Hit”')+'</small></span></button>'+
   '<button class="hero blue" id="cpa"><span class="i">🥊</span><span><b>'+L('Atak','Attack')+'</b><small>'+L('Rakip açık verir; seriyi sen atarsın (ilk sürüm)','He opens up; you throw the chain (first version)')+'</small></span></button>',
   s=>{s.querySelector('#cpd').onclick=()=>camSheet(env,'def');s.querySelector('#cpa').onclick=()=>camSheet(env,'atk')})}
 
@@ -135,7 +143,7 @@ export function camSheet(env,mode){const {S,X,sheet,closeSheet}=env;const L=(a,b
   :(last&&last.weak?'<div class="mut sm" style="margin-top:6px">'+L('Geçen sefer zorlandığın','Last time you struggled with')+': '+X(NAME[last.weak])+L(' — bu tur daha sık gelir.',' — it comes more often this round.')+'</div>':'');
  sheet('<h2>📷 '+(atk?L('Kameralı atak','Camera attack'):L('Kameralı savunma','Camera defence'))+'</h2><div class="mut" style="margin-bottom:12px">'+
   (atk?L('Rakip gardını açar, seri ekranda yazar. Kamera hangi elin çıktığını sayar; yumruğun türünü ayırmaz. İlk sürüm: sayım henüz senin yumruklarınla ayarlanmadı.','He opens his guard and the chain shows on screen. The camera counts which hand came out; it cannot tell the kind of punch. First version: the counting is not tuned on your punches yet.')
-      :L('Rakip tek tek yumruk atar. Yumruk geldiği anda ekranda “Savundun” ya da “Yedin” yazar.','He throws one punch at a time. The moment it arrives the screen says “Defended” or “Hit”.'))+'</div>'+
+      :L('Rakip adım atar ve yumruğu sana doğru atar: omzunu ve eldiveni izle. Yumruk geldiği anda “Savundun” ya da “Yedin” yazar. Üçünü üst üste savununca ikili seri gelir.','He steps in and throws at you: watch his shoulder and the glove. The moment it arrives the screen says “Defended” or “Hit”. Defend three in a row and he throws two in a row.'))+'</div>'+
   '<div class="card" style="margin-bottom:12px"><b>'+L('Odak','Focus')+':</b> '+X(FOCUS[mode])+extra+'</div>'+
   '<div class="seg" id="ctp" style="margin:6px 0 14px">'+[['calm',L('Sakin','Calm')],['normal','Normal'],['fast',L('Hızlı','Fast')]].map(o=>'<button data-v="'+o[0]+'" class="'+(o[0]===cur.tempo?'on':'')+'">'+o[1]+'</button>').join('')+'</div>'+
   '<button class="btn yel big" id="cgo">▶ '+L('Başla','Start')+' · 2:00</button>'+
@@ -161,13 +169,16 @@ export async function runCam(env,opt){const {S,X,beep,newFig,killFig}=env;const 
  const big=(txt,cls)=>{$('cfb').className='fb'+(cls?' '+cls:'');$('cfb').textContent=txt};
  const tel=s=>{$('ctl').classList.toggle('kon',s==='l');$('ctr').classList.toggle('kon',s==='r')};
  /* the verdict: big, in the middle, with a colour flash, at the moment the punch arrives; it clears itself */
- const verdict=(ok,title,sub)=>{const v=$('cvd');v.className='vd kon '+(ok?'kok':'no');v.firstChild.textContent=title;v.lastChild.textContent=sub||'';st.vdT=st.t+1.4;
+ const verdict=(ok,title,sub,dur)=>{const v=$('cvd');v.className='vd kon '+(ok?'kok':'no');v.firstChild.textContent=title;v.lastChild.textContent=sub||'';st.vdT=st.t+(dur||1.4);
   const f=$('cfl');f.className='flash '+(ok?'kok':'hit');setTimeout(()=>{if(st.alive)f.className='flash'},450);try{beep&&beep(1,ok?1040:180)}catch(e){}};
  const clearVerdict=()=>{$('cvd').className='vd';st.vdT=0};
  const close=()=>{st.alive=false;cancelAnimationFrame(raf);try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}try{killFig&&fig&&killFig(fig)}catch(e){}try{wl&&wl.release()}catch(e){}el.remove();if(window.__cam===st)window.__cam=null};
- $('cx').onclick=()=>{if(st.ph==='run'&&st.n>0)finish();else close()};
- $('cps').onclick=()=>{if(st.ph!=='run')return;st.paused=!st.paused;$('cps').textContent=st.paused?'▶':'❚❚';if(fig)fig.paused=st.paused;const now=performance.now()/1000;
-  if(st.paused)st.pt=now;else{const d=now-st.pt;st.next+=d;const c=st.cur;if(c){for(const k of ['tc','t0','imp','end','vt'])if(c[k])c[k]+=d}st.buf.length=0}cue(st.paused?L('Duraklatıldı','Paused'):'','pause')};
+ $('cx').onclick=()=>{if(st.n>0&&st.ph!=='done'&&st.ph!=='err')finish();else close()};
+ const resume=()=>{const now=performance.now()/1000,d=now-st.pt;st.paused=false;st.rs=0;$('cps').textContent='❚❚';if(fig)fig.paused=false;st.next+=d;const c=st.cur;if(c){for(const k of ['tc','t0','imp','end','vt'])if(c[k])c[k]+=d}st.buf.length=0;big('');cue('')};
+ $('cps').onclick=()=>{if(st.ph!=='run')return;const now=performance.now()/1000;
+  if(!st.paused){st.paused=true;st.rs=0;st.pt=now;$('cps').textContent='▶';if(fig)fig.paused=true;tel('');big('');cue(L('Duraklatıldı','Paused'),'pause')}
+  else if(st.rs){st.rs=0;big('');cue(L('Duraklatıldı','Paused'),'pause')}
+  else{st.rs=now+3;cue(L('Yerine geç, gardını al.','Get back in place, guard up.'),'pause')}};
  const showRetry=on=>{$('crt').style.display=on?'block':'none'};$('crt').textContent=L('Tekrar dene','Try again');
  const GUM={audio:false,video:{facingMode:'user',width:{ideal:480},height:{ideal:640}}};
  /* (re)open the camera: the old stream is stopped first, so iOS starts a new capture instead of handing back a frozen one */
@@ -187,11 +198,14 @@ export async function runCam(env,opt){const {S,X,beep,newFig,killFig}=env;const 
   try{pose=await loadPose()}catch(e){st.ph='err';st.err='model';st.perr=String(e&&e.message||e).slice(0,90);setMsg(L('Model yüklenemedi','The model did not load'),L('İlk açılışta internet gerekir. Bağlantıyı kontrol edip tekrar dene.','The first run needs internet. Check the connection and try again.')+' ['+st.perr+']');try{stream.getTracks().forEach(t=>t.stop())}catch(_){}stream=null;showRetry(true);return}
   if(!st.alive)return close();
   try{wl=wl||(navigator.wakeLock&&await navigator.wakeLock.request('screen'))}catch(e){}
-  if(!fig){fig=newFig($('cfig'),{opp:true,view:'c',mirror:false});fig.speed=T.sp}
-  st.ph='setup';st.hold=0;st.lf=performance.now()/1000;if(!looping){looping=true;loop()}}
+  if(!fig){fig=newFig($('cfig'),{opp:true,view:'p',mirror:false});fig.speed=1}
+  st.ph='setup';st.hold=0;st.hw=0;st.lf=performance.now()/1000;if(!looping){looping=true;loop()}}
  $('crt').onclick=()=>{if(st.ph==='err'||st.ph==='load'){busy=false;boot()}else{busy=false;recover()}};
  const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
- function drawPip(lm){const W=video.videoWidth||480,H=video.videoHeight||640;if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}cx.clearRect(0,0,W,H);if(!lm)return;cx.strokeStyle='#fff';cx.lineWidth=Math.max(3,W/80);cx.lineCap='round';
+ /* setup: the outline to stand in (head, shoulders, body); green once the framing is right */
+ function drawOutline(W,H,ok){const sh=(atk?0.19:0.22)*W,hx=W/2,hy=H*0.3,r=sh*0.36,sy=hy+r+sh*0.22,b=Math.min(H*0.97,sy+sh*1.7);cx.save();cx.strokeStyle=ok?'#5fe39a':'#ffffffd0';cx.lineWidth=Math.max(4,W/70);cx.lineJoin='round';if(!ok)cx.setLineDash([W/26,W/40]);
+  cx.beginPath();cx.arc(hx,hy,r,0,7);cx.stroke();cx.beginPath();cx.moveTo(hx-sh*0.62,b);cx.lineTo(hx-sh*0.66,sy+sh*0.2);cx.quadraticCurveTo(hx-sh*0.64,sy,hx-sh*0.3,sy-sh*0.06);cx.lineTo(hx+sh*0.3,sy-sh*0.06);cx.quadraticCurveTo(hx+sh*0.64,sy,hx+sh*0.66,sy+sh*0.2);cx.lineTo(hx+sh*0.62,b);cx.stroke();cx.restore()}
+ function drawPip(lm){const W=video.videoWidth||480,H=video.videoHeight||640;if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}cx.clearRect(0,0,W,H);if(st.ph==='setup')drawOutline(W,H,st.hold>0);if(!lm)return;cx.strokeStyle='#fff';cx.lineWidth=Math.max(3,W/80);cx.lineCap='round';
   const P=i=>[lm[i].x*W,lm[i].y*H];const ln=(a,b)=>{const p=P(a),q=P(b);cx.beginPath();cx.moveTo(p[0],p[1]);cx.lineTo(q[0],q[1]);cx.stroke()};
   [[11,12],[11,13],[13,15],[12,14],[14,16]].forEach(([a,b])=>ln(a,b));const n=P(0),r=Math.hypot(P(7)[0]-P(8)[0],P(7)[1]-P(8)[1])*0.75;cx.beginPath();cx.arc(n[0],n[1],Math.max(8,r),0,7);cx.stroke()}
  const gapT=()=>T.gap[0]+Math.random()*(T.gap[1]-T.gap[0]);
@@ -199,18 +213,26 @@ export async function runCam(env,opt){const {S,X,beep,newFig,killFig}=env;const 
 
  /* ===== defence ===== */
  const last=S.get('camLast',null);const types=['1','1','2','2','3','4'];if(!atk&&last&&last.weak&&OKBY[last.weak])types.push(last.weak,last.weak);
- /* a punch: warning first (side glow, plus the name at calm tempo), then the animation; the verdict comes when it lands */
- function startPunch(now){const B=baseline(st.buf.slice(-8));if(!B)return false;const k=types[Math.floor(Math.random()*types.length)];const hit=FG.hit(k)/T.sp;
-  st.cur={k,B,tc:now,t0:now+T.tel,imp:now+T.tel+hit,end:now+T.tel+hit+T.late,done:false,played:false,run:{},seen:{},how:null,early:null};st.events.push({k,t:+now.toFixed(2)});
-  clearVerdict();tel(SIDE[k]);cue('');big(T.name?X(NAME[k]):'');return true}
- function settle(ok){const c=st.cur;c.done=true;c.vt=st.t;tel('');big('');const s=st.stats[c.k]||(st.stats[c.k]={n:0,ok:0});s.n++;st.n++;
-  if(ok){s.ok++;st.ok++;st.by[c.how]=(st.by[c.how]||0)+1;verdict(true,L('SAVUNDUN','DEFENDED'),X(DNAME[c.how]))}
-  else verdict(false,L('YEDİN','HIT'),X(NAME[c.k])+' · '+(c.early&&c.early!=='blkL'&&c.early!=='blkR'?L('erken, yumruğu bekle','too early, wait for the punch'):X(HINT[c.k])));
-  const e=st.events[st.events.length-1];e.ok=ok?1:0;e.how=ok?c.how:(c.early?'early:'+c.early:null);e.dt=+(st.t-c.tc).toFixed(2);
-  st.next=st.t+gapT();st.buf.length=0}
+ /* He steps in (the warning), the glove travels to the lens, and the verdict comes as it lands. A series is judged punch by punch
+    against the stance before its first punch. Growth: three single punches defended in a row -> two in a row; two series lost -> back to one. */
+ const Dz={len:1,clean:0,fail:0,best:1,full:0,cn:0};st.def=Dz;
+ function arm(t0){const c=st.cur,k=c.seq[c.i];Object.assign(c,{k,t0,imp:t0+T.trav,end:t0+T.trav+T.late,played:false,ret:false,run:{},seen:{},how:null,early:null});
+  st.events.push({k,t:+st.t.toFixed(2),i:c.i,of:c.seq.length});if(T.name){tel(SIDE[k]);big(X(NAME[k]))}}
+ function startPunch(now){const B=baseline(st.buf.slice(-8));if(!B)return false;const seq=Dz.len>=2?COMBOS[Math.floor(Math.random()*COMBOS.length)]:[types[Math.floor(Math.random()*types.length)]];
+  st.cur={seq,i:0,B,tc:now,done:false,hits:0};if(seq.length>1)Dz.cn++;clearVerdict();cue('');arm(now+T.step);fig.dolly(1,T.step);return true}
+ function settle(ok){const c=st.cur;c.vt=st.t;tel('');big('');const s=st.stats[c.k]||(st.stats[c.k]={n:0,ok:0});s.n++;st.n++;const last=c.i>=c.seq.length-1,dur=last?1.4:Math.min(0.9,T.cmb-0.25);
+  if(ok){s.ok++;st.ok++;st.by[c.how]=(st.by[c.how]||0)+1;verdict(true,L('SAVUNDUN','DEFENDED'),X(DNAME[c.how]),dur)}
+  else{c.hits++;verdict(false,L('YEDİN','HIT'),X(NAME[c.k])+(last?' · '+(c.early&&c.early!=='blkL'&&c.early!=='blkR'?L('erken, yumruğu bekle','too early, wait for the punch'):X(HINT[c.k])):''),dur)}
+  const e=st.events[st.events.length-1];e.ok=ok?1:0;e.how=ok?c.how:(c.early?'early:'+c.early:null);e.dt=+(st.t-c.t0).toFixed(2);
+  if(!last){c.i++;arm(Math.max(st.t+0.05,c.imp+T.cmb-T.trav));return}
+  c.done=true;fig.dolly(0,0.45);
+  if(c.seq.length===1){if(ok){Dz.clean++;if(Dz.clean>=3){Dz.len=2;Dz.best=2;Dz.clean=0;Dz.fail=0}}else Dz.clean=0}
+  else if(c.hits===0){Dz.full++;Dz.fail=0}else{Dz.fail++;if(Dz.fail>=2){Dz.len=1;Dz.fail=0;Dz.clean=0}}
+  st.next=st.t+gapT()+(c.hits?0.6:0);st.buf.length=0}
  function stepDef(now,dt,m){const c=st.cur;
-  if(c&&!c.played&&now>=c.t0){c.played=true;fig.speed=T.sp;fig.play(c.k)}
   if(c&&!c.done){
+   if(!c.played&&now>=c.t0){c.played=true;fig.speed=FG.hit(c.k)/T.trav;fig.play(c.k,{aim:AIM[c.k]})}
+   if(c.played&&!c.ret&&now>=c.imp){c.ret=true;fig.speed=1.15}
    if(st.fresh&&m){const d=detect(m,c.B);st.d=d;if(d.bad)c.run={};else{const inWin=now>=c.imp-TH.pre;
      for(const key of OKBY[c.k]){c.run[key]=d[key]?(c.run[key]||0)+1:0;if(c.run[key]>=TH.hold){if(inWin)c.seen[key]=1;else c.early=key}}
      c.how=OKBY[c.k].find(key=>c.seen[key])||null}}
@@ -229,7 +251,7 @@ export async function runCam(env,opt){const {S,X,beep,newFig,killFig}=env;const 
  const chips=(seq,idx,cls)=>{$('cch').innerHTML=seq.map((k,i)=>'<div class="kch '+(i<idx?'hit':cls&&i>=idx?cls:i===idx?'now':'')+'"><b>'+k+'</b><small>'+X(NAME[k])+'</small></div>').join('')};
  function startCall(now){const seq=chain.slice(0,A.len);const win=T.aBase+T.aPer*seq.length;
   st.cur={seq,hands:seq.map(k=>HAND[k]),tc:now,end:now+win,idx:0,done:false,wrong:0};st.events.push({seq:seq.join(''),t:+now.toFixed(2)});
-  clearVerdict();cue('');chips(seq,0);fig.speed=1;fig.play('o_open');try{beep&&beep(1,880)}catch(e){}}
+  clearVerdict();cue('');chips(seq,0);fig.speed=1;if(fig.nu<0.5&&!fig.dly)fig.dolly(1,0.35);fig.play('o_open');try{beep&&beep(1,880)}catch(e){}}
  function settleCall(ok){const c=st.cur;c.done=true;c.vt=st.t;st.n++;const n=c.seq.length;
   if(ok){st.ok++;A.clean++;A.fail=0;if(n===chain.length)A.full++;chips(c.seq,n);verdict(true,L('TAMAM','GOOD'),c.seq.join(' – '));
    if(A.clean>=2&&A.len<chain.length){A.len++;A.clean=0;A.best=Math.max(A.best,A.len)}}
@@ -259,9 +281,10 @@ export async function runCam(env,opt){const {S,X,beep,newFig,killFig}=env;const 
    body='<div class="mut">'+L('Kameralı atak','Camera attack')+'</div><h2>'+st.ok+' / '+st.n+'</h2><div class="mut">'+L('seri tam geldi','chains came complete')+'</div>'+
     '<div class="weak">'+L('Ulaştığın zincir','You reached')+': <b>'+chain.slice(0,A.best).join(' – ')+'</b>'+(A.full>=3?'<br>'+L('Zincir oturdu; bir dahaki tur yeni zincir.','This chain is in; next round a new one.'):A.best<chain.length?'<br>'+L('Sıradaki halka','Next link')+': <b>'+chain[A.best]+'</b> ('+X(NAME[chain[A.best]])+')':'')+'</div>'}
   else{let weak=null,wr=2;for(const k in st.stats){const s=st.stats[k];if(s.ok/s.n<wr){wr=s.ok/s.n;weak=k}}if(wr>=1)weak=null;
-   S.set('camLast',{d:Date.now(),n:st.n,ok:st.ok,weak,tempo:opt.tempo});
+   S.set('camLast',{d:Date.now(),n:st.n,ok:st.ok,weak,tempo:opt.tempo,two:Dz.cn?[Dz.full,Dz.cn]:null});
    body='<div class="mut">'+L('Kameralı savunma','Camera defence')+'</div><h2>'+st.ok+' / '+st.n+'</h2><div class="mut">'+L('yumruğu savundun','punches defended')+'</div>'+
-    '<div class="weak">'+(weak?L('Sıradaki odak','Next focus')+': <b>'+X(NAME[weak])+'</b><br>'+X(HINT[weak]):(st.n?L('Hepsini savundun. Bir üst tempoyu dene.','You defended them all. Try one tempo up.'):L('Yumruk atılmadı.','No punches were thrown.')))+'</div>'}
+    '<div class="weak">'+(weak?L('Sıradaki odak','Next focus')+': <b>'+X(NAME[weak])+'</b><br>'+X(HINT[weak]):(st.n?L('Hepsini savundun. Bir üst tempoyu dene.','You defended them all. Try one tempo up.'):L('Yumruk atılmadı.','No punches were thrown.')))+
+     (Dz.cn?'<br>'+L('İkili seri','Two in a row')+': <b>'+Dz.full+' / '+Dz.cn+'</b> '+L('tam savunuldu','fully defended'):'')+'</div>'}
   $('cres').innerHTML=body+'<button class="y" id="cag">'+L('Tekrar','Again')+'</button><button class="g" id="cdn">'+L('Bitir','Done')+'</button><button class="lnk" id="csh">'+L('Ayar verisini paylaş (görüntü içermez)','Share tuning data (no pictures)')+'</button>';
   $('cag').onclick=()=>{close();runCam(env,opt)};$('cdn').onclick=close;$('csh').onclick=shareData}
 
@@ -275,19 +298,22 @@ export async function runCam(env,opt){const {S,X,beep,newFig,killFig}=env;const 
   /* camera watchdog: iOS can freeze or stop the picture (a call, Siri, speech, the camera button in the status bar) */
   if(st.fresh){st.lf=now;if(st.stalled){st.stalled=false;st.rec=0;showRetry(false)}}
   else if(!st.paused&&now-st.lf>0.8&&(st.ph==='setup'||st.ph==='count'||st.ph==='run')){const stall=now-st.lf;st.m=null;
-   if(!st.stalled){st.stalled=true;st.stalls=(st.stalls||0)+1;const c=st.cur;if(c&&!c.done){st.events.pop();st.cur=null}tel('');big('');cue('');clearVerdict();$('cch').innerHTML='';drawPip(null);st.ph='setup';st.hold=0;st.ft=0;el.className='setup'}
+   if(!st.stalled){st.stalled=true;st.stalls=(st.stalls||0)+1;const c=st.cur;if(c&&!c.done){st.events.pop();if(!atk&&c.seq&&c.seq.length>1)Dz.cn--;st.cur=null}tel('');big('');cue('');clearVerdict();$('cch').innerHTML='';st.ph='setup';st.hold=0;st.ft=0;st.hw=0;el.className='setup';drawPip(null);try{fig&&fig.dolly(0,0.3)}catch(e){}}
    if(video.paused&&now-(st.lp||0)>0.6){st.lp=now;video.play().catch(()=>{})}
    if(stall>2.5&&now-(st.lr||0)>6&&(st.rec||0)<4)recover();
    setMsg(L('Kamera görüntü vermiyor','No picture from the camera'),(stall>6?L('iPhone kamerayı durdurmuş olabilir. Uygulamayı tamamen kapatıp yeniden aç.','iOS may have stopped the camera. Close the app completely and open it again.'):L('Yeniden deniyorum…','Trying again…'))+' ['+camState()+(st.cerr?' '+st.cerr:'')+']');showRetry(stall>4);
    $('ctm').textContent=fmt(st.left);return}
   const m=st.m;
-  if(st.ph==='setup'){$('ctm').textContent=fmt(st.left);if(!st.fresh)return;const f=framing(m,atk?TH.nearAtk:TH.near);
+  if(st.ph==='setup'){$('ctm').textContent=fmt(st.left);if(!st.fresh)return;let f=framing(m,atk?TH.nearAtk:TH.near);
+   /* gloves up and in the picture before the bell: asked for during the first 4 s of good framing only, so a camera that cannot see the hands never blocks the round */
+   if(f==='ok'&&!atk){const up=g=>g.v>0.5&&g.y<m.sy+TH.guardLow*m.sw;if(!st.hw)st.hw=now;if(up(m.lw)&&up(m.rw))st.hm=now;else if(now-st.hw<4){if(now-(st.hm||st.hw)>0.5)setMsg(L('Gardını al.','Guard up.'),L('İki eldiven de çenenin önünde, kadrajda olsun.','Both gloves in front of your chin, in the picture.'));st.ft=now;return}}
    if(f==='ok'){st.hold+=now-(st.ft||now);setMsg(L('Böyle kal.','Hold it.'),L('Gardını al, kıpırdama.','Guard up, stay still.'));if(st.hold>1.3){st.ph='count';st.cd=4;el.className='';try{beep&&beep(1,660)}catch(e){}}}
-   else{st.hold=0;const M={none:[L('Kadraja gir.','Step into the picture.'),L('Telefonu dik koy; başın ve omuzların görünsün.','Stand the phone upright; head and shoulders in view.')],near:[L('Geri adım at.','Step back.'),atk?L('Kolların kadraja sığsın.','Leave room for your arms.'):L('Sağa sola kaçacak yer kalsın.','Leave room to move to both sides.')],
+   else{st.hold=0;const M={none:[L('Çizginin içine gir.','Stand in the outline.'),L('Telefonu dik koy; başın ve omuzların görünsün.','Stand the phone upright; head and shoulders in view.')],near:[L('Geri adım at.','Step back.'),atk?L('Kolların kadraja sığsın.','Leave room for your arms.'):L('Sağa sola kaçacak yer kalsın.','Leave room to move to both sides.')],
      far:[L('Biraz yaklaş.','Come a bit closer.'),''],side:[L('Ortaya geç.','Move to the middle.'),''],high:[L('Küçük bir adım geri.','Small step back.'),L('Başının üstünde boşluk kalsın.','Leave some space above your head.')],low:[L('Telefonu biraz yükselt.','Raise the phone a little.'),L('Eğilince de görünmelisin.','You should stay in view when you duck.')]}[f];setMsg(M[0],M[1])}
    st.ft=now;return}
   if(st.ph==='count'){st.cd-=dt;if(atk&&st.fresh)A.pd.feed(now,m);big(st.cd>0.05?String(Math.ceil(st.cd)):'');cue(st.cd>0.05?X(FOCUS[mode]):'','count');$('ctm').textContent=fmt(st.left);
    if(st.cd<=0){st.ph='run';st.next=now+1.2;st.buf.length=0;if(!st.t0r)st.t0r=now;big('');cue('');try{beep&&beep(2,880)}catch(e){}}return}
+  if(st.ph==='run'&&st.paused&&st.rs){const r=st.rs-now;if(r<=0)resume();else big(String(Math.ceil(r)))}
   if(st.ph!=='run'||st.paused)return;
   st.left-=dt;$('ctm').textContent=fmt(st.left);
   if(atk)stepAtk(now,dt,m);else stepDef(now,dt,m);

@@ -1,4 +1,4 @@
-/* 3D boxer v10: a Mixamo character (boxer.glb) driven by motion-capture clips (moves.bin) plus small procedural overlays.
+/* 3D boxer v11: a Mixamo character (boxer.glb) driven by motion-capture clips (moves.bin) plus small procedural overlays.
    Fighter frame: faces +Z, up +Y, fighter's left = +X. Orthodox stance. Scene units: metres (bones are in cm). */
 import * as THREE from 'three';
 import {GLTFLoader} from './GLTFLoader.js';
@@ -120,11 +120,13 @@ function floorTex(){const c=document.createElement('canvas');c.width=c.height=25
  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(40,40);t.anisotropy=4;t.colorSpace=THREE.SRGBColorSpace;return t}
 
 /* ---------- viewer ---------- */
-export const VIEWS={q:[-2.05,1.35,2.85],f:[0,1.25,3.6],s:[-3.6,1.25,0.3],o:[-0.75,1.4,3.6],c:[0.2,1.5,2.7]}; // c: close, face to face (camera mode)
+export const VIEWS={q:[-2.05,1.35,2.85],f:[0,1.25,3.6],s:[-3.6,1.25,0.3],o:[-0.75,1.4,3.6],c:[0.2,1.5,2.7],p:[0.08,1.42,2.45]}; // c: close, face to face; p: through your own eyes (camera mode)
+/* view p: the camera stands where your head is, on the line his punches travel. He waits at arm's length plus a step (far) and steps in to throw (near). */
+export const POV={near:1.75,ly:[1.03,1.27],fov:46,glove:1.1};
 const QYPI=Q().setFromAxisAngle(YA,Math.PI);
 export class Fig{
  constructor(el,o={}){this.el=el;this.opp=!!o.opp;this.speed=1;this.view=o.view||'q';this.mirror=o.mirror!==false&&!this.opp;this.alive=true;this.ready=false;this.paused=false;
-  this.R={x:0,z:0,yaw:0};this.queue=[];this.seg=null;this.ov=null;this.ct=V();this.cyaw=0;
+  this.R={x:0,z:0,yaw:0};this.queue=[];this.seg=null;this.ov=null;this.ct=V();this.cyaw=0;this.nu=0;this.dly=null;this.am=null;
   const w=el.clientWidth||320,h=el.clientHeight||Math.round(w*0.9);
   this.r=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'});this.r.setPixelRatio(Math.min(2,window.devicePixelRatio||1));this.r.setSize(w,h);this.r.outputColorSpace=THREE.SRGBColorSpace;
   this.r.shadowMap.enabled=true;el.innerHTML='';el.appendChild(this.r.domElement);this.r.domElement.style.cssText='display:block;width:100%;height:100%';
@@ -140,14 +142,17 @@ export class Fig{
    this.bl=D.bones.map(k=>this.b[k]);
    m.traverse(n=>{if(n.isMesh){n.castShadow=true;n.frustumCulled=false;n.material=n.material.clone();if(this.opp)n.material.color.multiply(new THREE.Color(0.55,0.68,1.0))}});
    this.scene.add(m);
-   const gc=this.opp?0x2f6fd6:0xd62f2f;this.gL=makeGlove(gc,'L');this.gR=makeGlove(gc,'R');this.scene.add(this.gL,this.gR);
+   const gc=this.opp?0x2f6fd6:0xd62f2f;this.gL=makeGlove(gc,'L');this.gR=makeGlove(gc,'R');this.scene.add(this.gL,this.gR);if(this.view==='p'){this.gL.scale.setScalar(POV.glove);this.gR.scale.setScalar(POV.glove)}
    this.out=newPose();this.from=newPose();this.cur=newPose();this.fw=1;
    this._idle(0);this.ready=true;this.last=performance.now();this.step(0);this.ct.set(this.R.x,0,this.R.z);this.cyaw=this.R.yaw;this.place();this.render();if(!this.manual)this.loop()})
   .catch(e=>{console.error(e);el.innerHTML='<div style="padding:20px;color:#9aa1ab;font-size:14px">3D model yüklenemedi</div>'});
  }
- setView(v){this.view=v;this.r.domElement.style.transform=(this.mirror&&v!=='s')?'scaleX(-1)':'';this.place();this.render()}
- place(){const c=VIEWS[this.view]||VIEWS.q,cs=Math.cos(this.cyaw),sn=Math.sin(this.cyaw),T=this.ct;
-  this.cam.position.set(T.x+c[0]*cs+c[2]*sn,c[1],T.z-c[0]*sn+c[2]*cs);const ly=this.view==='c'?1.22:this.view==='o'?1.05:0.92;this.cam.lookAt(T.x+0.1*sn,ly,T.z+0.1*cs);
+ setView(v){this.view=v;this.r.domElement.style.transform=(this.mirror&&v!=='s')?'scaleX(-1)':'';const fov=v==='p'?POV.fov:32;if(this.cam.fov!==fov){this.cam.fov=fov;this.cam.updateProjectionMatrix()}
+  const g=v==='p'?POV.glove:1;if(this.gL){this.gL.scale.setScalar(g);this.gR.scale.setScalar(g)}this.place();this.render()}
+ /* view p only: step in (to=1) or back out (to=0) over dur seconds */
+ dolly(to,dur){this.dly={a:this.nu,b:to,t:0,d:Math.max(0.01,dur||0.01)}}
+ place(){const pv=this.view==='p',c=VIEWS[this.view]||VIEWS.q,cs=Math.cos(this.cyaw),sn=Math.sin(this.cyaw),T=this.ct,cz=pv?c[2]+(POV.near-c[2])*this.nu:c[2];
+  this.cam.position.set(T.x+c[0]*cs+cz*sn,c[1],T.z-c[0]*sn+cz*cs);const ly=pv?POV.ly[0]+(POV.ly[1]-POV.ly[0])*this.nu:this.view==='c'?1.22:this.view==='o'?1.05:0.92;if(pv)this.cam.lookAt(T.x,ly,T.z);else this.cam.lookAt(T.x+0.1*sn,ly,T.z+0.1*cs);
   if(this.dl){this.dl.position.set(T.x-1.6,4,T.z+3);this.dl.target.position.set(T.x,0,T.z);this.dl.target.updateMatrixWorld()}
   if(this.floor)this.floor.position.set(Math.round(T.x),0,Math.round(T.z))}
  resize(){const w=this.el.clientWidth,h=this.el.clientHeight;if(!w||!h)return;this.r.setSize(w,h,false);this.cam.aspect=w/h;this.cam.updateProjectionMatrix();this.render()}
@@ -155,7 +160,8 @@ export class Fig{
  /* --- sequencing --- */
  _begin(S,fade){if(this.seg){copyPose(this.out,this.from);this.fw=0;this.fd=fade}else this.fw=1;this.seg=S;this.f=S.a}
  _idle(fade){const S=seg(CFG.idle);S.idle=true;this._begin(S,fade)}
- play(tok){if(!this.ready)return;const m=M[tok];if(tok==='reset'||!m){this.queue=[];this.ov=this.ovv?{k:[[Z0,0.2]],t:0,from:this.ovv}:null;this.rc={x:this.R.x,z:this.R.z,yaw:this.R.yaw,t:0};if(!this.seg.idle)this._idle(0.25);return}
+ /* o.aim=[x,y,z]: a point in the room (metres, his frame) the punching glove is steered to as the punch lands, so it arrives where the viewer's head is */
+ play(tok,o){if(!this.ready)return;const m=M[tok];this.am=o&&o.aim&&HANDOF[tok]?{s:HANDOF[tok],T:V().fromArray(o.aim),t:0,h:FG.hit(tok)}:null;if(tok==='reset'||!m){this.queue=[];this.ov=this.ovv?{k:[[Z0,0.2]],t:0,from:this.ovv}:null;this.rc={x:this.R.x,z:this.R.z,yaw:this.R.yaw,t:0};if(!this.seg.idle)this._idle(0.25);return}
   this._commit();this.queue=(m.p||[]).map(p=>seg(p)).filter(Boolean);this.ov=m.ov?{k:m.ov,t:0,from:this.ovv||Z0}:(this.ovv?{k:[[Z0,0.14]],t:0,from:this.ovv}:null);
   if(this.queue.length)this._begin(this.queue.shift(),m.fade||CFG.fade);else if(!this.seg.idle)this._idle(0.15)}
  _commit(){const S=this.seg;if(!S||S.idle||S.done)return;S.done=true;if(S.t||S.turn){const u=cl((this.f-S.a)/Math.max(1,S.b-S.a));if(u>0.6)endRoot(S,this.R)}}
@@ -171,6 +177,9 @@ export class Fig{
     for(const k in Z0)v[k]=(prev[k]||0)+((to[k]||0)-(prev[k]||0))*u;
     for(const k of ['L','R','la','ra']){const a=prev[k],b=to[k];if(a&&b){v[k]=a.map((x,j)=>x+(b[j]-x)*u);v[k+'w']=1}else if(b){v[k]=b;v[k+'w']=u}else if(a){v[k]=a;v[k+'w']=1-u}}
     this.ovv=v;this.overlay(v)}}
+  if(this.am){const a=this.am,b=this.b;a.t+=dt*this.speed;const w=a.t<=a.h?sm(cl((a.t-0.25*a.h)/(0.75*a.h))):1-sm(cl((a.t-a.h)/0.2));
+   if(a.t>a.h+0.2)this.am=null;else if(w>0.001){const up=b[a.s+'Arm'],lo=b[a.s+'ForeArm'],hd=b[a.s+'Hand'];const S=wpos(up,V()),K=wpos(lo,V()),H=wpos(hd,V());
+    const pole=K.clone().sub(S.clone().add(H).multiplyScalar(0.5));const T=H.clone().lerp(a.T,w);ik(up,lo,hd,T,pole);this.model.updateMatrixWorld(true)}}
   this.gloves()}
  apply(p){const bl=this.bl;bl[0].position.copy(p.hp);bl[0].quaternion.copy(p.hq);for(let i=1;i<bl.length;i++)bl[i].quaternion.copy(p.q[i]);this.model.updateMatrixWorld(true)}
  overlay(o){const b=this.b,yaw=this.R.yaw,fw=V().set(Math.sin(yaw),0,Math.cos(yaw)),rt=V().set(Math.cos(yaw),0,-Math.sin(yaw));
@@ -190,7 +199,7 @@ export class Fig{
   arm('Left',HL,o.L,o.la,o.Lw||o.law);arm('Right',HR,o.R,o.ra,o.Rw||o.raw);this.model.updateMatrixWorld(true)}
  gloves(){const b=this.b;for(const [g,hb,s] of [[this.gL,b.LeftHand,1],[this.gR,b.RightHand,-1]]){hb.getWorldQuaternion(_q);wpos(hb,_v1);_v2.set(s,0,0).applyQuaternion(_q);
    g.position.copy(_v1).addScaledVector(_v2,0.045);g.quaternion.copy(_q);if(s<0)g.quaternion.multiply(QYPI)}}
- follow(dt){const b=this.b;wpos(b.LeftFoot,_v1);wpos(b.RightFoot,_v2);const gx=this.opp?0:(_v1.x+_v2.x)/2,gz=this.opp?0:(_v1.z+_v2.z)/2,k=1-Math.exp(-dt*3.2);
+ follow(dt){const b=this.b;if(this.dly){const d=this.dly;d.t+=dt/d.d;this.nu=d.a+(d.b-d.a)*sm(cl(d.t));if(d.t>=1)this.dly=null}wpos(b.LeftFoot,_v1);wpos(b.RightFoot,_v2);const gx=this.opp?0:(_v1.x+_v2.x)/2,gz=this.opp?0:(_v1.z+_v2.z)/2,k=1-Math.exp(-dt*3.2);
   this.ct.x+=(gx-this.ct.x)*k;this.ct.z+=(gz-this.ct.z)*k;this.cyaw+=wrap(this.R.yaw-this.cyaw)*(1-Math.exp(-dt*2.6));this.place()}
  loop(){if(!this.alive)return;requestAnimationFrame(()=>this.loop());const now=performance.now();const dt=Math.min(0.05,(now-(this.last||now))/1000);this.last=now;
   if(this.paused||!this.ready)return;this.step(dt);this.follow(dt);this.render()}
@@ -198,9 +207,10 @@ export class Fig{
  tick(dt){this.step(dt);this.follow(dt);this.render()}
  stop(){this.alive=false;try{this._ro.disconnect()}catch(e){}try{this.r.dispose();this.r.forceContextLoss()}catch(e){}this.el.innerHTML=''}
 }
+const HANDOF={'1':'Left','2':'Right','3':'Left','4':'Right','5':'Left','6':'Right'};
 const pd=p=>{const c=D&&D.C[p[0]];if(!c)return 0.4;const a=p[1]<0?c.n+p[1]:p[1],b=p[2]<0?c.n+p[2]:Math.min(p[2],c.n-1);return (b-a)/D.fps/(p[3]||1)};
 export const FG={M,dur:tok=>{const m=M[tok];if(!m)return 0.3;const a=(m.p||[]).reduce((s,p)=>s+pd(p),0),o=(m.ov||[]).reduce((s,k)=>s+k[1],0);return Math.max(0.2,(a||o)-(m.cut==null?(a?0.1:0):m.cut))},ready:()=>loadAll().then(()=>true),
  /* seconds from the start of a punch to full extension, at speed 1 */
- hit:tok=>({'1':0.23,'2':0.37,'3':0.29,'4':0.28})[tok]||0.3};
+ hit:tok=>({'1':0.23,'2':0.37,'3':0.29,'4':0.28,'5':0.33,'6':0.35})[tok]||0.3};
 loadAll().catch(()=>{});
 export const _dbg={get D(){return D},seg,evalSeg,stance};
